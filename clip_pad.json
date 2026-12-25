@@ -1,0 +1,29 @@
+{
+ "backbone": "vit_base_patch32_clip_224.openai",
+ "layer": 9,
+ "crop": 1.3,
+ "C": 0.001,
+ "data": "all",
+ "trained_on": [
+  "axon_cut",
+  "axon_display",
+  "axon_ibeta1",
+  "axon_idselfie",
+  "axon_live",
+  "axon_pcweb",
+  "axon_portraits",
+  "axon_print",
+  "axon_replay_mobile",
+  "axon_selfies",
+  "axon_webcam",
+  "secondlife"
+ ],
+ "torch": -0.6396471261978149,
+ "fp32": -0.6396492123603821,
+ "int8": -0.4371652603149414,
+ "train_clips": 1287,
+ "size_mb": {
+  "fp32": 293.2,
+  "int8": 81.3
+ }
+}
