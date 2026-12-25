@@ -15,7 +15,7 @@ from bench.extract import MAX_SIDE, collect, frames
 from pad.pipeline import CarrierDetector, FaceDetector, LivenessModels, chw, largest, square_crop
 
 CROPS = {"c10": 1.0, "c13": 1.3, "c17": 1.7}
-BACKBONES = {"oai": "vit_base_patch32_clip_224.openai", "laion": "vit_base_patch32_clip_224.laion2b_e16"}
+BACKBONES = {"oai": "vit_base_patch32_clip_224.openai", "laion": "vit_base_patch32_clip_224.laion2b"}
 LAYERS = (5, 7, 9, 11)
 W = {}
 
