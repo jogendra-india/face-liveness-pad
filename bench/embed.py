@@ -39,7 +39,7 @@ def main():
         try:
             net = timm.create_model(name, pretrained=True, num_classes=0, **({"img_size": 224} if k == "dinov2s" else {})).eval()
             c = timm.data.resolve_model_data_config(net)
-            nets[k] = (net, c["input_size"][-1], torch.tensor(c["mean"]).view(1, 3, 1, 1), torch.tensor(c["std"]).view(1, 3, 1, 1))
+            nets[k] = (net, 224 if k == "dinov2s" else c["input_size"][-1], torch.tensor(c["mean"]).view(1, 3, 1, 1), torch.tensor(c["std"]).view(1, 3, 1, 1))
         except Exception as e:
             print("BACKBONE FAILED", k, type(e).__name__, str(e)[:200], flush=True)
     meta, feats, t = [], {}, time.time()

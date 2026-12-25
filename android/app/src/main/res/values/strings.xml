@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Face Liveness</string>
+    <string name="real">REAL FACE</string>
+    <string name="non_real">NON-REAL FACE</string>
+    <string name="checking">Checking…</string>
+    <string name="no_face">Look at the camera</string>
+    <string name="too_far">Come closer</string>
+    <string name="confidence">Confidence</string>
+    <string name="latency">Latency</string>
+    <string name="fps">FPS</string>
+    <string name="camera_needed">The camera is needed to check a face. Pictures never leave this phone.</string>
+    <string name="allow">Allow camera</string>
+    <string name="switch_camera">Switch camera</string>
+    <string name="field_test">Field test</string>
+    <string name="close">Close</string>
+    <string name="what_shown">What is in front of the camera?</string>
+    <string name="record">Record 4 seconds</string>
+    <string name="recording">Recording…</string>
+    <string name="s_live">Real person</string>
+    <string name="s_phone_photo">Photo on phone</string>
+    <string name="s_phone_video">Video on phone</string>
+    <string name="s_screen">Laptop / TV screen</string>
+    <string name="s_print">Printed photo</string>
+    <string name="results">Results</string>
+    <string name="attempts">%1$d real, %2$d attacks</string>
+    <string name="apcer">Attacks accepted (worst type), APCER</string>
+    <string name="bpcer">Real people rejected, BPCER</string>
+    <string name="acer">Average, ACER</string>
+    <string name="share">Share CSV</string>
+    <string name="clear">Clear</string>
+    <string name="last_result">Last: %1$s</string>
+    <string name="few">Under 30 attempts per type is too few to trust these rates.</string>
+    <string name="camera_error">The camera could not start: %1$s</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">फेस लाइवनेस</string>
+    <string name="real">असली चेहरा</string>
+    <string name="non_real">नकली चेहरा</string>
+    <string name="checking">जाँच हो रही है…</string>
+    <string name="no_face">कैमरे की ओर देखें</string>
+    <string name="too_far">थोड़ा पास आएँ</string>
+    <string name="confidence">भरोसा</string>
+    <string name="latency">समय</string>
+    <string name="fps">FPS</string>
+    <string name="camera_needed">चेहरा जाँचने के लिए कैमरा चाहिए। तस्वीरें इस फ़ोन से बाहर नहीं जातीं।</string>
+    <string name="allow">कैमरे की अनुमति दें</string>
+    <string name="switch_camera">कैमरा बदलें</string>
+    <string name="field_test">फ़ील्ड टेस्ट</string>
+    <string name="close">बंद करें</string>
+    <string name="what_shown">कैमरे के सामने क्या है?</string>
+    <string name="record">4 सेकंड रिकॉर्ड करें</string>
+    <string name="recording">रिकॉर्ड हो रहा है…</string>
+    <string name="s_live">असली व्यक्ति</string>
+    <string name="s_phone_photo">फ़ोन पर फ़ोटो</string>
+    <string name="s_phone_video">फ़ोन पर वीडियो</string>
+    <string name="s_screen">लैपटॉप / टीवी स्क्रीन</string>
+    <string name="s_print">छपी हुई फ़ोटो</string>
+    <string name="results">नतीजे</string>
+    <string name="attempts">%1$d असली, %2$d नकली</string>
+    <string name="apcer">नकली को असली माना (सबसे ख़राब प्रकार), APCER</string>
+    <string name="bpcer">असली को नकली माना, BPCER</string>
+    <string name="acer">औसत, ACER</string>
+    <string name="share">CSV भेजें</string>
+    <string name="clear">मिटाएँ</string>
+    <string name="last_result">पिछला: %1$s</string>
+    <string name="few">हर प्रकार के 30 से कम प्रयास हों तो इन दरों पर भरोसा न करें।</string>
+    <string name="camera_error">कैमरा शुरू नहीं हुआ: %1$s</string>
+</resources>
