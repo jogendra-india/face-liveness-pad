@@ -1,0 +1,7 @@
+This product includes third-party models. Licence texts are in models/licenses/.
+
+minifas_v2.onnx, minifas_v1se.onnx  Converted from minivision-ai/Silent-Face-Anti-Spoofing (Apache-2.0). Softmax added to the graph.
+facenox_v2se.onnx                   facenox/face-antispoof-onnx (Apache-2.0). Its authors trained it on CelebA-Spoof, whose
+                                    terms allow non-commercial research only. Check this before any commercial use.
+yunet_320.onnx                      OpenCV Zoo YuNet (MIT). Input size changed to 320 x 320.
+nanodet.onnx                        OpenCV Zoo NanoDet (Apache-2.0). Initialisers removed from the graph inputs.

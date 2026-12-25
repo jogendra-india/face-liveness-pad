@@ -1,0 +1,71 @@
+name: PAD benchmark
+# Downloads each public dataset on the runner, scores it, keeps only the numbers.
+on:
+  workflow_dispatch:
+    inputs:
+      datasets:
+        description: "JSON list, or 'all'"
+        default: all
+      candidates:
+        description: "Also score the large reference models"
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths: ["bench/extract.py", "bench/datasets.py", ".github/workflows/benchmark.yml"]
+permissions:
+  contents: write
+concurrency:
+  group: benchmark
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      names: ${{ steps.l.outputs.names }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: l
+        env:
+          PICK: ${{ inputs.datasets || 'all' }}
+        run: |
+          python3 - <<'P' >> "$GITHUB_OUTPUT"
+          import json, os
+          from bench.datasets import DATASETS
+          p = os.environ["PICK"]
+          print("names=" + json.dumps(list(DATASETS) if p == "all" else json.loads(p)))
+          P
+  score:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset: ${{ fromJson(needs.list.outputs.names) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -q -r requirements.txt huggingface_hub
+      - if: ${{ github.event_name == 'push' || inputs.candidates }}
+        run: pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers pillow
+      - run: python -m bench.extract ${{ matrix.dataset }} ${{ matrix.dataset }}.csv.gz ${{ (github.event_name == 'push' || inputs.candidates) && '--candidates' || '' }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "scores-${{ matrix.dataset }}", path: "*.csv.gz" }
+  publish:
+    needs: score
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: scores, merge-multiple: true }
+      - name: Commit scores to the bench-scores branch
+        run: |
+          mkdir -p /tmp/s
+          git fetch origin bench-scores && git --work-tree=/tmp/s checkout origin/bench-scores -- . || true
+          cp scores/*.csv.gz /tmp/s/
+          cd /tmp/s && rm -rf .git && git init -q -b bench-scores
+          git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add . && git commit -qm "Benchmark scores from ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" bench-scores

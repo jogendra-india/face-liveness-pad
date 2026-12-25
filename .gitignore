@@ -1,0 +1,12 @@
+__pycache__/
+.pytest_cache/
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+*.jks
+*.p12
+.idea/
+/data/
+/scores/
