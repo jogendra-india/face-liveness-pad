@@ -9,7 +9,7 @@ from bench.conditions import STRESS, augment
 from bench.metrics import apcer, auc, bpcer, eer, threshold_at_bpcer, wilson
 from pad.decider import Decider
 from pad.live import Liveness
-from pad.pipeline import CONFIG, Face, FaceDetector, SpoofScorer, fuse, largest, minivision_crop, square_crop
+from pad.pipeline import CONFIG, MODELS, Face, FaceDetector, SpoofScorer, fuse, largest, minivision_crop, square_crop
 
 GOLD = Path(__file__).parent / "golden"
 
@@ -35,7 +35,14 @@ def test_models_still_give_the_golden_scores(models):
     for name, g in json.loads((GOLD / "golden.json").read_text()).items():
         img = cv2.imread(str(GOLD / f"{name}.png")); f = largest(det(img))
         assert np.allclose([f.x, f.y, f.w, f.h], g["face"][:4], atol=1.0), name
-        assert abs(fuse(score.parts(img, f)) - g["logit"]) < 0.6, name  # int8 kernels differ a little between CPUs
+        assert abs(fuse(score.parts(img, f)) - g["logit"]) < 0.15, name
+
+
+def test_int8_weights_cannot_overflow():
+    """x86 without VNNI adds two uint8 x int8 products in 16 bits. Weights up to 64 always fit; 127 moved the logit by 3."""
+    onnx = pytest.importorskip("onnx")
+    w = [onnx.numpy_helper.to_array(t) for t in onnx.load(str(MODELS / CONFIG["clip_model"])).graph.initializer if t.data_type == onnx.TensorProto.INT8 and len(t.dims) == 2]
+    assert len(w) > 30 and max(int(np.abs(x.astype(int)).max()) for x in w) <= 64
 
 
 def test_drawn_faces_are_never_real():

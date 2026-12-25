@@ -3,7 +3,10 @@ package pad
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import java.io.File
+import java.nio.ByteBuffer
 import java.nio.FloatBuffer
+import java.nio.channels.FileChannel
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
@@ -16,10 +19,13 @@ data class Face(val x: Float, val y: Float, val w: Float, val h: Float, val scor
     val area get() = w * h
 }
 
-/** One ONNX model with a single float input. */
-class Net(bytes: ByteArray, threads: Int) : AutoCloseable {
+/** Maps a model file, so that 80 MB of weights never sit on the Java heap (some phones allow an app only 192 MB). */
+fun File.mapped(): ByteBuffer = inputStream().channel.use { it.map(FileChannel.MapMode.READ_ONLY, 0, it.size()) }
+
+/** One ONNX model with a single float input. The buffer must be direct or mapped. */
+class Net(model: ByteBuffer, threads: Int) : AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
-    private val session = env.createSession(bytes, OrtSession.SessionOptions().apply {
+    private val session = env.createSession(model, OrtSession.SessionOptions().apply {
         setIntraOpNumThreads(threads)
         setInterOpNumThreads(1)
     })
@@ -36,7 +42,7 @@ class Net(bytes: ByteArray, threads: Int) : AutoCloseable {
 }
 
 /** YuNet at 320 x 320. */
-class FaceDetector(model: ByteArray, threads: Int = 2, private val threshold: Float = 0.7f) : AutoCloseable {
+class FaceDetector(model: ByteBuffer, threads: Int = 2, private val threshold: Float = 0.7f) : AutoCloseable {
     private val net = Net(model, threads)
 
     fun detect(img: Bgr): List<Face> {
@@ -70,7 +76,7 @@ class FaceDetector(model: ByteArray, threads: Int = 2, private val threshold: Fl
 }
 
 /** CLIP head on the face plus a share of the two MiniFASNets that also see its surroundings. Higher = more likely a spoof. */
-class SpoofScorer(v2: ByteArray, v1se: ByteArray, clip: ByteArray, private val clipCrop: Float, private val miniWeight: Float, threads: Int = 2) : AutoCloseable {
+class SpoofScorer(v2: ByteBuffer, v1se: ByteBuffer, clip: ByteBuffer, private val clipCrop: Float, private val miniWeight: Float, threads: Int = 2) : AutoCloseable {
     private val v2 = Net(v2, threads)
     private val v1se = Net(v1se, threads)
     private val clip = Net(clip, threads)

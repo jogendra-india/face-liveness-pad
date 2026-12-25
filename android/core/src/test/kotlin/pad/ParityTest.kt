@@ -10,7 +10,7 @@ import javax.imageio.ImageIO
 /** The app must give the same numbers as the Python reference that was benchmarked. */
 class ParityTest {
     private val repo = File(System.getProperty("repo"))
-    private fun model(n: String) = File(repo, "models/$n").readBytes()
+    private fun model(n: String) = File(repo, "models/$n").mapped()
     private fun load(f: File): Bgr {
         val im = ImageIO.read(f)
         return Bgr(im.width, im.height).also { b ->

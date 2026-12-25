@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -63,7 +64,7 @@ fun PermissionScreen(onAsk: () -> Unit) = Column(Modifier.fillMaxSize().safeDraw
 @Composable
 fun LiveScreen(ui: UiState, camera: View?, mirrored: Boolean, error: String?, onSwitch: () -> Unit) {
     var testing by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) { val panel = minOf(340.dp, maxHeight * .42f); Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (camera != null) AndroidView({ camera }, Modifier.fillMaxSize())
             FaceBox(ui, mirrored)
@@ -74,9 +75,9 @@ fun LiveScreen(ui: UiState, camera: View?, mirrored: Boolean, error: String?, on
             if (ui.luma < DARK) Text(stringResource(R.string.low_light), Modifier.align(Alignment.BottomCenter).padding(12.dp).background(Color(0xCC0B1014), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp))
             error?.let { Text(stringResource(R.string.camera_error, it), Modifier.align(Alignment.Center).background(Red).padding(16.dp)) }
         }
-        if (testing) FieldTest(ui)
+        if (testing) FieldTest(ui, panel)
         VerdictBar(ui)
-    }
+    } }
 }
 
 @Composable
@@ -116,7 +117,7 @@ private const val ATTEMPT_MS = 4000L
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FieldTest(ui: UiState) {
+private fun FieldTest(ui: UiState, maxHeight: Dp) {
     val context = LocalContext.current
     val file = remember { File(context.filesDir, "results/field-test.csv").apply { parentFile?.mkdirs() } }
     var attempts by remember { mutableStateOf(if (file.exists()) file.readLines().mapNotNull(Attempt::parse) else emptyList()) }
@@ -139,7 +140,7 @@ private fun FieldTest(ui: UiState) {
         file.appendText(a.csv() + "\n"); attempts = attempts + a; started = 0L
     }
 
-    Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).background(Color(0xFF151C22)).verticalScroll(rememberScrollState()).padding(12.dp)) {
+    Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).background(Color(0xFF151C22)).verticalScroll(rememberScrollState()).padding(12.dp)) {
         Text(stringResource(R.string.what_shown), fontWeight = FontWeight.SemiBold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SPECIES.forEach { (id, label) -> FilterChip(species == id, { species = id }, { Text(stringResource(label)) }, enabled = started == 0L) }

@@ -9,9 +9,9 @@ class SpeedTest {
         val models = File(System.getProperty("repo"), "models")
         val img = Bgr(960, 1280).also { b -> for (i in b.px.indices) b.px[i] = (i * 31 % 251).toByte() }
         val f = Face(260f, 380f, 440f, 580f, .9f)
-        val det = FaceDetector(File(models, "yunet_320.onnx").readBytes(), 4)
-        val clip = Net(File(models, "clip_pad_int8.onnx").readBytes(), 4)
-        val v2 = Net(File(models, "minifas_v2.onnx").readBytes(), 4)
+        val det = FaceDetector(File(models, "yunet_320.onnx").mapped(), 4)
+        val clip = Net(File(models, "clip_pad_int8.onnx").mapped(), 4)
+        val v2 = Net(File(models, "minifas_v2.onnx").mapped(), 4)
         fun time(name: String, block: () -> Unit) {
             repeat(40) { block() }
             val t = LongArray(30) { val s = System.nanoTime(); block(); System.nanoTime() - s }.sorted()

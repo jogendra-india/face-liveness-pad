@@ -44,13 +44,20 @@ class OnDeviceTest {
                 val analyzer = Analyzer(engine, MutableStateFlow(UiState()))
                 val states = (0 until 12).map { analyzer.process(img, it * 40L) }
                 assertTrue("$name was accepted as real", states.none { it.decision.verdict == Verdict.REAL })
-                gold.getJSONObject(name).optDouble("logit").takeIf { !it.isNaN() }?.let { assertEquals(name, it.toFloat(), engine.logit(img, engine.detect(img)!!), 0.6f) }
+                gold.getJSONObject(name).optDouble("logit").takeIf { !it.isNaN() }?.let { assertEquals(name, it.toFloat(), engine.logit(img, engine.detect(img)!!), 0.15f) }
             }
             val img = picture("centre.png"); val face = engine.detect(img)!!
             repeat(5) { engine.logit(img, face) }
             val t = LongArray(30) { val s = SystemClock.elapsedRealtimeNanos(); engine.detect(img); engine.logit(img, face); SystemClock.elapsedRealtimeNanos() - s }.sorted()
             Log.i("PAD_BENCH", "median ${t[15] / 1e6} ms, p90 ${t[27] / 1e6} ms on ${android.os.Build.MODEL} ${android.os.Build.SUPPORTED_ABIS[0]}")
         }
+    }
+
+    /** The weights must stay off the Java heap, which is only 192 MB on some phones. */
+    @Test fun modelsStayOffTheJavaHeap() {
+        fun used(): Long { System.gc(); System.runFinalization(); System.gc(); return Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() } }
+        val before = used()
+        Engine(app.assets).use { val grown = (used() - before) / 1_000_000; assertTrue("Java heap grew by $grown MB", grown < 20) }
     }
 
     /** All four sensor orientations give the same upright picture. */
