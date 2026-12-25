@@ -3,8 +3,8 @@
 usage: python -m bench.extract <dataset> <out.csv.gz>
 Videos: 4 bursts of 3 consecutive frames. One burst is what the app needs for its first verdict.
 """
-import hashlib, sys, tarfile, tempfile, time, zlib
-from concurrent.futures import ProcessPoolExecutor
+import hashlib, os, sys, tarfile, tempfile, time, zlib
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -13,7 +13,7 @@ import pandas as pd
 
 from bench.conditions import STRESS
 from bench.datasets import DATASETS, MEDIA, VIDEO
-from pad.pipeline import FaceDetector, SpoofScorer, fuse, largest
+from pad.pipeline import FaceDetector, SpoofScorer, fuse, largest, session
 
 BURSTS, BURST_LEN, MAX_SIDE = 4, 3, 1280
 W = {}
@@ -22,6 +22,8 @@ W = {}
 def init():
     cv2.setNumThreads(1)
     W.update(det=FaceDetector(threads=1), score=SpoofScorer(threads=1))
+    # EXTRA_MODELS="name=file.onnx ..." scores other CLIP heads on exactly the same crops.
+    W["extra"] = {k: session(f, 1) for k, f in (x.split("=") for x in os.environ.get("EXTRA_MODELS", "").split())}
 
 
 def frames(path):
@@ -53,17 +55,36 @@ def work(job):
             if face:
                 p = W["score"].parts(pic, face)
                 assert not p.keys() & r.keys(), "a score would overwrite " + str(p.keys() & r.keys())
-                r.update(rel_w=face.w / img.shape[1], frac=face.w / min(img.shape[:2]), luma=float(pic.mean()), **p, logit=fuse(p))
+                extra = {f"clip_{k}": W["score"].clip_logit(pic, face, m) for k, m in W["extra"].items()}
+                r.update(rel_w=face.w / img.shape[1], frac=face.w / min(img.shape[:2]), luma=float(pic.mean()), **p, **extra, logit=fuse(p))
             rows.append(r)
     if not rows: print("UNREADABLE", digest, flush=True)
     return rows
 
 
+def fetch(repo, file, tmp):
+    """Download one file; returns its name when it stays damaged."""
+    from huggingface_hub import hf_hub_download
+    for attempt in range(4):
+        try:
+            hf_hub_download(repo, file, repo_type="dataset", local_dir=tmp)
+            return None
+        except (RuntimeError, OSError) as e:  # includes network errors
+            print("retry", file, str(e)[:150], flush=True); time.sleep(3 * attempt)
+    return file
+
+
 def collect(name, tmp):
     """Download a dataset into tmp; return [(path, content hash, is_attack, species)] without exact duplicates."""
-    from huggingface_hub import snapshot_download
+    from huggingface_hub import HfApi
     repo, _, _, label = DATASETS[name]
-    root = Path(snapshot_download(repo, repo_type="dataset", local_dir=tmp, max_workers=8, allow_patterns={"axon_selfies": ["Selfies/*"]}.get(name)))
+    api, root = HfApi(), Path(tmp)
+    want = {"axon_selfies": "Selfies/"}.get(name, "")
+    files = [f for f in api.list_repo_files(repo, repo_type="dataset") if f.startswith(want)]
+    with ThreadPoolExecutor(8) as ex: bad = [f for f in ex.map(lambda f: fetch(repo, f, tmp), files) if f]
+    # A few files are published with a wrong size. They are left out and named, never used half-read.
+    for f in bad: print("LEFT OUT, damaged at the source:", f, flush=True)
+    assert len(bad) <= 0.2 * len(files), f"{len(bad)} of {len(files)} files could not be downloaded"
     for arc in list(root.rglob("*.tar*")) + list(root.rglob("*.gz")):
         if arc.exists() and tarfile.is_tarfile(arc):
             with tarfile.open(arc) as tf: tf.extractall(arc.parent / arc.name.split(".")[0], filter="data")

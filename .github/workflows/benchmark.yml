@@ -6,6 +6,10 @@ on:
       datasets:
         description: "JSON list, or 'all'"
         default: all
+      compare:
+        description: "Also score the heads on branches model-all and model-commercial"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ["models/**", "pad/pipeline.py", "bench/extract.py", "bench/datasets.py"]
@@ -43,7 +47,12 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -q -r requirements.txt huggingface_hub
-      - run: python -m bench.extract ${{ matrix.dataset }} ${{ matrix.dataset }}.csv.gz
+      - if: ${{ inputs.compare }}
+        run: |
+          for k in all commercial; do git fetch -q --depth 1 origin model-$k && git show FETCH_HEAD:clip_pad_int8.onnx > models/clip_$k.onnx; done
+          echo "EXTRA_MODELS=all=clip_all.onnx commercial=clip_commercial.onnx" >> "$GITHUB_ENV"
+      - env: { HF_HUB_DISABLE_XET: "1" }
+        run: python -m bench.extract ${{ matrix.dataset }} ${{ matrix.dataset }}.csv.gz
       - uses: actions/upload-artifact@v4
         with: { name: "scores-${{ matrix.dataset }}", path: "*.csv.gz" }
   publish:
@@ -55,10 +64,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: scores, pattern: "scores-*", merge-multiple: true }
       - name: Commit scores to the bench-scores branch
+        env: { B: "${{ inputs.compare && 'bench-compare' || 'bench-scores' }}" }
         run: |
           mkdir -p /tmp/s
           cp scores/*.csv.gz /tmp/s/
-          cd /tmp/s && rm -rf .git && git init -q -b bench-scores
+          cd /tmp/s && rm -rf .git && git init -q -b "$B"
           git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git add . && git commit -qm "Benchmark scores from ${GITHUB_SHA}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" bench-scores
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" "$B"

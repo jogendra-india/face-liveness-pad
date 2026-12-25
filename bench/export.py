@@ -1,6 +1,6 @@
 """Train the final head on vendor A only and write models/clip_pad_int8.onnx. Runs in CI (needs the CLIP weights).
 
-usage: python -m bench.export <embeddings dir> <feature, e.g. oai9_c13> <C> <out dir>
+usage: python -m bench.export <embeddings dir> <feature, e.g. oai9_c13> <C> <out dir> [all|commercial]
 """
 import json, sys
 from pathlib import Path
@@ -10,6 +10,7 @@ import timm, torch
 from onnxruntime.quantization import QuantType, quantize_dynamic
 
 from bench.embed import BACKBONES
+from bench.compare import training_sets
 from bench.study import fit
 from bench.common import load
 
@@ -35,7 +36,9 @@ class ClipPad(torch.nn.Module):
 def main():
     folder, feature, C, out = sys.argv[1], sys.argv[2], float(sys.argv[3]), Path(sys.argv[4]); out.mkdir(parents=True, exist_ok=True)
     d = load(folder)
-    A = (d["vendor"] == "axon") & np.isin(d["variant"], ["clean", "aug"])
+    data = sys.argv[5] if len(sys.argv) > 5 else "all"
+    use_aug = data != "commercial"  # the design half preferred no augmentation for this set (bench.compare)
+    A = training_sets(d)[data] & np.isin(d["variant"], ["clean", "aug"] if use_aug else ["clean"])
     w, b = fit(d[feature].astype(np.float32), d, A, C)
     key, crop = feature.split("_"); name = key.rstrip("0123456789"); layer = int(key[len(name):])
     net = timm.create_model(BACKBONES[name], pretrained=True, num_classes=0).eval()
@@ -49,7 +52,7 @@ def main():
     quantize_dynamic(str(out / "clip_pad_fp32.onnx"), str(out / "clip_pad_int8.onnx"), weight_type=QuantType.QInt8, per_channel=True, reduce_range=True, op_types_to_quantize=["MatMul", "Gemm"])
     import onnxruntime as ort
     a = [ort.InferenceSession(str(out / f"clip_pad_{k}.onnx"), providers=["CPUExecutionProvider"]).run(None, {"input": x.numpy()})[0].item() for k in ("fp32", "int8")]
-    info = dict(backbone=BACKBONES[name], layer=layer, crop=int(crop[1:]) / 10, C=C, torch=float(model(x)), fp32=a[0], int8=a[1], train_clips=int(len(np.unique(d["clip"][A]))),
+    info = dict(backbone=BACKBONES[name], layer=layer, crop=int(crop[1:]) / 10, C=C, data=data, augmented=use_aug, trained_on=sorted(set(d["dataset"][A].tolist())), torch=float(model(x)), fp32=a[0], int8=a[1], train_clips=int(len(np.unique(d["clip"][A]))),
                 size_mb={k: round((out / f"clip_pad_{k}.onnx").stat().st_size / 1e6, 1) for k in ("fp32", "int8")})
     (out / "clip_pad.json").write_text(json.dumps(info, indent=1)); print(json.dumps(info))
 

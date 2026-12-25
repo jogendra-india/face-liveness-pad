@@ -151,10 +151,13 @@ class SpoofScorer:
     def parts(self, img: np.ndarray, face: Face) -> dict[str, float]:
         a = self.v2.run(None, {"input": chw(minivision_crop(img, face, 2.7))})[0][0]
         b = self.v1se.run(None, {"input": chw(minivision_crop(img, face, 4.0))})[0][0]
+        return {"minifas_v2": 1 - float(a[1]), "minifas_v1se": 1 - float(b[1]), "clip": self.clip_logit(img, face)}
+
+    def clip_logit(self, img: np.ndarray, face: Face, net=None) -> float:
         crop = square_crop(img, face, CONFIG["clip_crop"])
         method = cv2.INTER_AREA if crop.shape[0] > 224 else cv2.INTER_LINEAR
         x = chw(cv2.resize(crop, (224, 224), interpolation=method)[:, :, ::-1]) / 255
-        return {"minifas_v2": 1 - float(a[1]), "minifas_v1se": 1 - float(b[1]), "clip": float(self.clip.run(None, {"input": x})[0][0])}
+        return float((net or self.clip).run(None, {"input": x})[0][0])
 
     def __call__(self, img: np.ndarray, face: Face) -> float:
         return fuse(self.parts(img, face))
