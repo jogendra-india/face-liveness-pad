@@ -45,7 +45,8 @@ def main():
     model = ClipPad(net, layer, cfg["mean"], cfg["std"], w, b).eval()
     x = torch.rand(1, 3, 224, 224)
     torch.onnx.export(model, x, str(out / "clip_pad_fp32.onnx"), input_names=["input"], output_names=["logit"], opset_version=17, dynamo=False)
-    quantize_dynamic(str(out / "clip_pad_fp32.onnx"), str(out / "clip_pad_int8.onnx"), weight_type=QuantType.QInt8, per_channel=True, op_types_to_quantize=["MatMul", "Gemm"])
+    # reduce_range: 7-bit weights. With 8 bits, x86 CPUs without VNNI overflow a 16-bit sum and the logit moves by about 3.
+    quantize_dynamic(str(out / "clip_pad_fp32.onnx"), str(out / "clip_pad_int8.onnx"), weight_type=QuantType.QInt8, per_channel=True, reduce_range=True, op_types_to_quantize=["MatMul", "Gemm"])
     import onnxruntime as ort
     a = [ort.InferenceSession(str(out / f"clip_pad_{k}.onnx"), providers=["CPUExecutionProvider"]).run(None, {"input": x.numpy()})[0].item() for k in ("fp32", "int8")]
     info = dict(backbone=BACKBONES[name], layer=layer, crop=int(crop[1:]) / 10, C=C, torch=float(model(x)), fp32=a[0], int8=a[1], train_clips=int(len(np.unique(d["clip"][A]))),
