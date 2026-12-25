@@ -4,7 +4,7 @@ usage: python -m bench.evaluate [--gate] [folder]     default folder: bench/scor
 --gate exits with an error when the committed scores miss the limits below.
 
 Splits: A = vendor used for training (optimistic, shown for completeness), select = half of the unseen vendor used to
-choose the design, FINAL = the other half. Model, fusion and threshold were fixed before FINAL was looked at. The "come
+choose the design, FINAL = the other half, FRESH = sets from the same company added later and used only to test. Model, fusion and threshold were fixed before FINAL was looked at. The "come
 closer" distance rule came afterwards, so it is reported in its own section and never mixed into the headline.
 """
 import argparse, glob, sys
@@ -17,6 +17,7 @@ from bench.metrics import auc, eer, wilson
 from pad.pipeline import CONFIG
 
 IN_SCOPE = ["print", "print_cut", "replay_phone", "replay_monitor", "replay_mixed", "replay_tablet"]
+names = {"FRESH": "**FRESH: nine sets used for nothing but this test**", "FINAL": "Unseen vendor, held-out half", "select": "Unseen vendor, design half", "A": "Training vendor (optimistic)"}
 LIMITS = {"apcer": 0.05, "bpcer": 0.10}
 
 
@@ -28,7 +29,7 @@ def load(folder):
     d = d[d["dataset"].values == first.loc[d["sha"]].values].copy()
     vendor = d["dataset"].map(lambda k: DATASETS[k][2])
     half = d["sha"].map(lambda c: int(c[:8], 16) % 2 == 0)
-    d["split"] = np.where(vendor == "axon", "A", np.where(half, "select", "FINAL"))
+    d["split"] = np.select([vendor == "axon", vendor == "fresh", half], ["A", "FRESH", "select"], "FINAL")
     return d
 
 
@@ -57,11 +58,10 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("folder", nargs="?", default="bench/scores"); ap.add_argument("--gate", action="store_true"); a = ap.parse_args()
     d = load(a.folder); clean = d[d["condition"] == "clean"]
     clip, burst = verdicts(clean, []), verdicts(clean, ["burst"])
-    names = {"FINAL": "**FINAL: unseen vendor, held-out half**", "select": "Unseen vendor, design half", "A": "Training vendor (optimistic)"}
     print(f"Threshold {CONFIG['threshold']}. Clips: {clip['sha'].nunique()}, frames: {len(clean)}.\n")
     for title, g in (("Whole clip (up to 12 frames)", clip), ("First verdict (3 frames)", burst)):
         print(f"### {title}\n\n| Data | Attacks accepted | Worst attack type | Real people rejected (BPCER) | ACER | EER | AUC |\n|---|---|---|---|---|---|---|")
-        for s in ("FINAL", "select", "A"):
+        for s in [k for k in names if (g["split"] == k).any()]:
             r = rates(g[g["split"] == s]); b = r["rej"] / max(1, r["live"])
             print(f"| {names[s]} | {pct(r['acc'], r['att'])} | {100 * r['worst']:.1f} % | {pct(r['rej'], r['live'])} | {50 * (r['worst'] + b):.1f} % | {100 * r['eer']:.1f} % | {r['auc']:.3f} |")
         print()
@@ -77,7 +77,7 @@ def main():
         r = rates(verdicts(g, [])); print(f"| {c} | {pct(r['acc'], r['att'])} | {pct(r['rej'], r['live'])} |")
     print("\n### With the app's 'come closer' rule (added after FINAL was seen, so not an independent result)\n\n| Data | Asked to come closer: real / attack | Attacks accepted, of the rest | Real people rejected, of the rest |\n|---|---|---|---|")
     far = clip["frac"] < CONFIG["min_face_fraction"]
-    for s in ("FINAL", "select", "A"):
+    for s in [k for k in names if (clip["split"] == k).any()]:
         g = clip[clip["split"] == s]; f = g[far[g.index]]; r = rates(g[~far[g.index]])
         print(f"| {names[s]} | {int((f['attack'] == 0).sum())} / {int(((f['attack'] == 1) & f['species'].isin(IN_SCOPE)).sum())} | {pct(r['acc'], r['att'])} | {pct(r['rej'], r['live'])} |")
     r = rates(unseen); ap_, bp = r["acc"] / r["att"], r["rej"] / r["live"]
