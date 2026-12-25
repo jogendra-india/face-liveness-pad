@@ -74,3 +74,20 @@ Datasets are downloaded by CI, scored and deleted. None is redistributed. Severa
 fine for measuring, not for training something you sell. SynthASpoof was rejected because its licence forbids product
 development. OULU-NPU, CASIA-FASD, Replay-Attack and MSU-MFSD need a signed institutional agreement; unofficial
 re-uploads were not used.
+
+## 7. What the measurements decided
+
+Equal error rate on data the candidate was not trained on:
+
+| Candidate | EER | Decision |
+|---|---|---|
+| Community DINOv2-S, ViT-B, MobileViTv2 checkpoints | 27–54 % | rejected |
+| Phone/TV/laptop detector (NanoDet) as evidence | 24–26 % | rejected, added nothing to the fusion |
+| Moire, sharpness and saturation features | 38–60 % | rejected |
+| facenox MiniFASNetV2-SE | 21–24 % | rejected; also trained on non-commercial data |
+| MiniFASNet V2 / V1SE | 11–25 % | kept as second opinion |
+| Frozen CLIP ViT-B/32 with a linear head | 5–10 % | kept |
+| **CLIP + 0.25 x MiniFASNet** | **about 4–6 %** | **shipped** |
+
+CLIP was compared at four depths, three crop sizes and two sets of weights. The tenth block with a 1.3x crop was among the best
+and is smaller and faster than the full network.

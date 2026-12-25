@@ -17,7 +17,7 @@ from bench.metrics import auc, eer, wilson
 from pad.pipeline import CONFIG
 
 IN_SCOPE = ["print", "print_cut", "replay_phone", "replay_monitor", "replay_mixed"]
-LIMITS = {"apcer": 0.10, "bpcer": 0.15}
+LIMITS = {"apcer": 0.05, "bpcer": 0.10}
 
 
 def load(folder):
@@ -56,7 +56,7 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("folder", nargs="?", default="bench/scores"); ap.add_argument("--gate", action="store_true"); a = ap.parse_args()
     d = load(a.folder); clean = d[d["condition"] == "clean"]
     clip, burst = verdicts(clean, []), verdicts(clean, ["burst"])
-    names = {"FINAL": "**FINAL: unseen vendor, untouched half**", "select": "Unseen vendor, design half", "A": "Training vendor (optimistic)"}
+    names = {"FINAL": "**FINAL: unseen vendor, held-out half**", "select": "Unseen vendor, design half", "A": "Training vendor (optimistic)"}
     print(f"Threshold {CONFIG['threshold']}. Clips: {clip['sha'].nunique()}, frames: {len(clean)}.\n")
     for title, g in (("Whole clip (up to 12 frames)", clip), ("First verdict (3 frames)", burst)):
         print(f"### {title}\n\n| Data | Attacks accepted | Worst attack type | Real people rejected (BPCER) | ACER | EER | AUC |\n|---|---|---|---|---|---|---|")

@@ -37,6 +37,7 @@ The system fails closed.
 * REAL needs at least 3 scored frames of the same face with a mean logit below the threshold.
 * If the face jumps (IoU < 0.3), disappears for 400 ms or gets too small, the evidence is thrown away. Sliding a photo in
   after a real face therefore starts from zero.
+* A face narrower than 30 % of the shorter side of the frame gets "Come closer" instead of a verdict.
 * After NON-REAL the logit has to be 0.5 better before the answer flips to REAL.
 * A score that is not a number counts as an attack.
 * "Look at the camera", "Come closer" and "Checking" are guidance while there is nothing to classify, not extra classes.
@@ -45,6 +46,11 @@ The system fails closed.
 
 `pad/` (Python) is what the benchmark measures. `android/core` (Kotlin, no Android dependency) repeats it. `ParityTest`
 runs both on the same pictures in every build. All settings live in `models/config.json`, which both read.
+
+## 8-bit model, 7-bit weights
+
+x86 processors without VNNI add two 8 x 8 bit products in 16 bits, which overflows with full 8-bit weights and moved the score
+by about 3. The exporter therefore limits weights to 7 bits (`reduce_range`), and a test checks the model file for it.
 
 ## Privacy
 
