@@ -9,10 +9,10 @@ on:
       candidates:
         description: "Also score the large reference models"
         type: boolean
-        default: true
+        default: false
   push:
     branches: [main]
-    paths: ["bench/extract.py", "bench/datasets.py", ".github/workflows/benchmark.yml"]
+    paths: ["bench/extract.py", "bench/embed.py", "bench/datasets.py", ".github/workflows/benchmark.yml"]
 permissions:
   contents: write
 concurrency:
@@ -47,9 +47,13 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -q -r requirements.txt huggingface_hub
-      - if: ${{ github.event_name == 'push' || inputs.candidates }}
+      - if: ${{ inputs.candidates }}
         run: pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers pillow
-      - run: python -m bench.extract ${{ matrix.dataset }} ${{ matrix.dataset }}.csv.gz ${{ (github.event_name == 'push' || inputs.candidates) && '--candidates' || '' }}
+      - run: python -m bench.extract ${{ matrix.dataset }} ${{ matrix.dataset }}.csv.gz ${{ inputs.candidates && '--candidates' || '' }}
+      - name: Embeddings for head training
+        run: pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install -q timm onnx && python -m bench.embed ${{ matrix.dataset }} ${{ matrix.dataset }}.npz
+      - uses: actions/upload-artifact@v4
+        with: { name: "emb-${{ matrix.dataset }}", path: "*.npz", retention-days: 5 }
       - uses: actions/upload-artifact@v4
         with: { name: "scores-${{ matrix.dataset }}", path: "*.csv.gz" }
   publish:
@@ -59,7 +63,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: scores, merge-multiple: true }
+        with: { path: scores, pattern: "scores-*", merge-multiple: true }
       - name: Commit scores to the bench-scores branch
         run: |
           mkdir -p /tmp/s

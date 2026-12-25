@@ -61,8 +61,8 @@ def candidate_scores(img, face):
 
 
 def work(job):
-    path, rel, ds, attack, species = job
-    rows, digest = [], hashlib.sha1(Path(path).read_bytes()).hexdigest()[:16]
+    path, digest, attack, species, ds = job
+    rows = []
     base = dict(dataset=ds, clip=digest, video=bool(VIDEO.search(path)), attack=attack, species=species)
     try:
         for i, img in frames(path):
@@ -80,28 +80,35 @@ def work(job):
     return rows or [{**base, "frame": -1, "face": 0}]
 
 
+def collect(name, tmp):
+    """Download a dataset into tmp; return [(path, content hash, is_attack, species)] without exact duplicates."""
+    from huggingface_hub import snapshot_download
+    repo, _, _, label = DATASETS[name]
+    only = {"axon_selfies": ["Selfies/*"]}.get(name)
+    root = Path(snapshot_download(repo, repo_type="dataset", local_dir=tmp, max_workers=8, allow_patterns=only))
+    for arc in list(root.rglob("*.tar*")) + list(root.rglob("*.gz")):
+        if arc.exists() and tarfile.is_tarfile(arc):
+            with tarfile.open(arc) as tf: tf.extractall(arc.parent / arc.name.split(".")[0], filter="data")
+            arc.unlink()
+    jobs, seen, dup = [], set(), 0
+    for p in sorted(root.rglob("*")):
+        rel = p.relative_to(root).as_posix()
+        if not p.is_file() or not MEDIA.search(rel) or rel.startswith("."): continue
+        lab = label(rel)
+        if not lab: continue
+        digest = hashlib.sha1(p.read_bytes()).hexdigest()[:16]
+        if digest in seen: dup += 1; continue
+        seen.add(digest); jobs.append((str(p), digest, *lab))
+    assert jobs, "no media found: " + str([q.name for q in root.iterdir()])
+    print(name, len(jobs), "clips,", dup, "exact duplicates dropped", flush=True)
+    return jobs
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("dataset"); ap.add_argument("out"); ap.add_argument("--candidates", action="store_true")
     a = ap.parse_args()
-    from huggingface_hub import snapshot_download
-    repo, _, _, label = DATASETS[a.dataset]
-    t = time.time()
     with tempfile.TemporaryDirectory() as tmp:
-        only = {"axon_selfies": ["Selfies/*"]}.get(a.dataset)
-        root = Path(snapshot_download(repo, repo_type="dataset", local_dir=tmp, max_workers=8, allow_patterns=only))
-        for arc in list(root.rglob("*.tar*")) + list(root.rglob("*.gz")):
-            if arc.exists() and tarfile.is_tarfile(arc):
-                with tarfile.open(arc) as tf: tf.extractall(arc.parent / arc.name.split(".")[0], filter="data")
-                arc.unlink()
-        jobs, seen = [], {}
-        for p in sorted(root.rglob("*")):
-            rel = p.relative_to(root).as_posix()
-            if p.is_file() and MEDIA.search(rel) and not rel.startswith("."):
-                lab = label(rel)
-                if lab: jobs.append((str(p), rel, a.dataset, *lab)); seen[lab[1]] = seen.get(lab[1], 0) + 1
-        print(a.dataset, "clips", seen, f"download {time.time() - t:.0f}s", flush=True)
-        assert jobs, "no media found: " + str([q.name for q in root.iterdir()])
-        t = time.time()
+        jobs, t = [(*j, a.dataset) for j in collect(a.dataset, tmp)], time.time()
         with ProcessPoolExecutor(4, initializer=init, initargs=(a.candidates,)) as ex:
             df = pd.DataFrame([r for rows in ex.map(work, jobs) for r in rows])
     df.to_csv(a.out, index=False, float_format="%.5g")

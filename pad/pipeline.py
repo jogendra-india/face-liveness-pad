@@ -199,7 +199,7 @@ def signal_features(img: np.ndarray, face: Face) -> dict[str, float]:
     x, y = int(np.clip(cx - side / 2, 0, max(0, iw - side))), int(np.clip(cy - side / 2, 0, max(0, ih - side)))
     patch = img[y:y + side, x:x + side]
     if min(patch.shape[:2]) < 48:
-        return {"moire": 0.0, "highfreq": 0.0, "sharp": 0.0, "sat": 0.0, "clip": 0.0}
+        return {"moire": 0.0, "highfreq": 0.0, "sharp": 0.0, "sat": 0.0, "overexposed": 0.0}
     n = min(patch.shape[:2])
     gray = cv2.cvtColor(patch[:n, :n], cv2.COLOR_BGR2GRAY).astype(np.float32)
     win = np.hanning(n)[:, None] * np.hanning(n)[None]
@@ -215,5 +215,5 @@ def signal_features(img: np.ndarray, face: Face) -> dict[str, float]:
         "moire": float(((spec - mean[r]) / std[r])[band].max()),
         "highfreq": float(mean[20:32].mean() - mean[2:8].mean()),
         "sharp": float(np.log1p(cv2.Laplacian(gray, cv2.CV_32F).var())),
-        "sat": float(hsv[:, :, 1].mean() / 255), "clip": float((gray > 250).mean()),
+        "sat": float(hsv[:, :, 1].mean() / 255), "overexposed": float((gray > 250).mean()),
     }
