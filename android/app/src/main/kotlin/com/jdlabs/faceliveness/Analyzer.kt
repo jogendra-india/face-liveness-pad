@@ -18,7 +18,7 @@ data class UiState(
 
 /** Runs on the camera thread: convert, detect, score, decide. */
 class Analyzer(private val engine: Engine, private val state: MutableStateFlow<UiState>) : ImageAnalysis.Analyzer {
-    private val decider = Decider(engine.threshold)
+    private val decider = engine.decider()
     private var fps = 0f
     private var latency = 0f
     private var previous = 0L

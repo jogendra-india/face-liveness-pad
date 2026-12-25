@@ -4,6 +4,7 @@ All images are uint8 BGR arrays (H, W, 3). Every score is oriented so that HIGHE
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -12,8 +13,6 @@ import numpy as np
 import onnxruntime as ort
 
 MODELS = Path(__file__).resolve().parent.parent / "models"
-# COCO classes that can carry a replayed or printed face.
-CARRIERS = {62: "tv", 63: "laptop", 67: "phone", 73: "book"}
 
 
 def session(name: str, threads: int = 2) -> ort.InferenceSession:
@@ -134,86 +133,32 @@ def square_crop(img: np.ndarray, face: Face, scale: float) -> np.ndarray:
     return cv2.copyMakeBorder(part, y1 - y, y + side - y2, x1 - x, x + side - x2, cv2.BORDER_REFLECT_101)
 
 
-class LivenessModels:
-    """The three compact CNNs, each with its own field of view."""
+CONFIG = json.loads((MODELS / "config.json").read_text())
 
-    NAMES = ("minifas_v2", "minifas_v1se", "facenox")
 
-    def __init__(self, threads: int = 2):
+def logit(p: float) -> float:
+    p = min(max(p, 1e-4), 1 - 1e-4)
+    return float(np.log(p / (1 - p)))
+
+
+class SpoofScorer:
+    """CLIP head on the face plus a quarter of the two MiniFASNets that also see its surroundings. Returns logits."""
+
+    def __init__(self, threads: int = 2, clip: str | None = None):
         self.v2, self.v1se = session("minifas_v2.onnx", threads), session("minifas_v1se.onnx", threads)
-        self.fx = session("facenox_v2se.onnx", threads)
+        self.clip = session(clip or CONFIG["clip_model"], threads)
 
-    def __call__(self, img: np.ndarray, face: Face) -> dict[str, float]:
+    def parts(self, img: np.ndarray, face: Face) -> dict[str, float]:
         a = self.v2.run(None, {"input": chw(minivision_crop(img, face, 2.7))})[0][0]
         b = self.v1se.run(None, {"input": chw(minivision_crop(img, face, 4.0))})[0][0]
-        crop = square_crop(img, face, 1.5)
-        method = cv2.INTER_AREA if crop.shape[0] > 128 else cv2.INTER_LINEAR
-        c = self.fx.run(None, {"input": chw(cv2.resize(crop, (128, 128), interpolation=method)[:, :, ::-1]) / 255})[0][0]
-        return {
-            "minifas_v2": 1 - float(a[1]), "minifas_v2_replay": float(a[2]),
-            "minifas_v1se": 1 - float(b[1]), "minifas_v1se_replay": float(b[2]),
-            "facenox": float(1 / (1 + np.exp(np.clip(c[0] - c[1], -30, 30)))),
-        }
+        crop = square_crop(img, face, CONFIG["clip_crop"])
+        method = cv2.INTER_AREA if crop.shape[0] > 224 else cv2.INTER_LINEAR
+        x = chw(cv2.resize(crop, (224, 224), interpolation=method)[:, :, ::-1]) / 255
+        return {"minifas_v2": 1 - float(a[1]), "minifas_v1se": 1 - float(b[1]), "clip": float(self.clip.run(None, {"input": x})[0][0])}
+
+    def __call__(self, img: np.ndarray, face: Face) -> float:
+        return fuse(self.parts(img, face))
 
 
-class CarrierDetector:
-    """NanoDet at 416: is there a phone, monitor, laptop or book around the face?"""
-
-    SIZE, STRIDES = 416, (8, 16, 32)
-    MEAN = np.array([103.53, 116.28, 123.675], np.float32)
-    STD = np.array([57.375, 57.12, 58.395], np.float32)
-
-    def __init__(self, threads: int = 2):
-        self.net = session("nanodet.onnx", threads)
-        self.project = np.arange(8, dtype=np.float32)
-
-    def __call__(self, img: np.ndarray, face: Face, floor: float = 0.05) -> dict[str, float]:
-        square, scale = letterbox(img, self.SIZE)
-        blob = ((square.astype(np.float32) - self.MEAN) / self.STD).transpose(2, 0, 1)[None]
-        out = self.net.run(None, {self.net.get_inputs()[0].name: blob})
-        best = {name: 0.0 for name in CARRIERS.values()}
-        fx1, fy1 = face.x * scale, face.y * scale
-        fx2, fy2 = fx1 + face.w * scale, fy1 + face.h * scale
-        for stride, cls, reg in zip(self.STRIDES, out[:3], out[3:]):
-            cls, reg = cls.reshape(-1, 80), reg.reshape(-1, 4, 8)
-            cols = int(np.ceil(self.SIZE / stride))
-            for cid, name in CARRIERS.items():
-                for j in np.flatnonzero(cls[:, cid] > max(floor, best[name])):
-                    row, col = divmod(int(j), cols)
-                    e = np.exp(reg[j] - reg[j].max(1, keepdims=True))
-                    left, top, right, bottom = (e / e.sum(1, keepdims=True)) @ self.project * stride
-                    cx, cy = col * stride + 0.5 * (stride - 1), row * stride + 0.5 * (stride - 1)
-                    iw = min(fx2, cx + right) - max(fx1, cx - left)
-                    ih = min(fy2, cy + bottom) - max(fy1, cy - top)
-                    inside = max(0.0, iw) * max(0.0, ih) / ((fx2 - fx1) * (fy2 - fy1))
-                    if inside >= 0.7:  # the carrier must contain the face, not merely be near it
-                        best[name] = max(best[name], float(cls[j, cid]))
-        return {f"carrier_{k}": v for k, v in best.items()}
-
-
-def signal_features(img: np.ndarray, face: Face) -> dict[str, float]:
-    """Cheap physical cues measured on a native-resolution patch: moire peaks, sharpness, colour."""
-    ih, iw = img.shape[:2]
-    side = int(min(256, face.w * 0.9, face.h * 0.9))
-    cx, cy = face.center
-    x, y = int(np.clip(cx - side / 2, 0, max(0, iw - side))), int(np.clip(cy - side / 2, 0, max(0, ih - side)))
-    patch = img[y:y + side, x:x + side]
-    if min(patch.shape[:2]) < 48:
-        return {"moire": 0.0, "highfreq": 0.0, "sharp": 0.0, "sat": 0.0, "overexposed": 0.0}
-    n = min(patch.shape[:2])
-    gray = cv2.cvtColor(patch[:n, :n], cv2.COLOR_BGR2GRAY).astype(np.float32)
-    win = np.hanning(n)[:, None] * np.hanning(n)[None]
-    spec = np.log1p(np.abs(np.fft.fftshift(np.fft.fft2((gray - gray.mean()) * win))))
-    yy, xx = np.indices(spec.shape)
-    r = (np.hypot(yy - n // 2, xx - n // 2) / (n / 2) * 32).astype(int)
-    count = np.maximum(np.bincount(r.ravel()), 1)
-    mean = np.bincount(r.ravel(), spec.ravel()) / count
-    std = np.sqrt(np.maximum(np.bincount(r.ravel(), spec.ravel() ** 2) / count - mean ** 2, 1e-6))
-    band = (r >= 8) & (r < 32)
-    hsv = cv2.cvtColor(patch, cv2.COLOR_BGR2HSV)
-    return {
-        "moire": float(((spec - mean[r]) / std[r])[band].max()),
-        "highfreq": float(mean[20:32].mean() - mean[2:8].mean()),
-        "sharp": float(np.log1p(cv2.Laplacian(gray, cv2.CV_32F).var())),
-        "sat": float(hsv[:, :, 1].mean() / 255), "overexposed": float((gray > 250).mean()),
-    }
+def fuse(p: dict[str, float]) -> float:
+    return p["clip"] + CONFIG["minifas_weight"] * (logit(p["minifas_v2"]) + logit(p["minifas_v1se"])) / 2

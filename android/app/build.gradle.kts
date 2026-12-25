@@ -15,25 +15,19 @@ android {
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1 // CI passes the run number
         versionName = "1.0.$versionCode"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += (System.getenv("ABIS") ?: "arm64-v8a,armeabi-v7a,x86_64").split(",") }
+        ndk { abiFilters += (System.getenv("ABIS") ?: "arm64-v8a,armeabi-v7a").split(",") }
     }
     signingConfigs {
-        // Optional: a stable key from CI secrets. Without it the build uses the debug key.
-        System.getenv("RELEASE_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { path ->
-            create("release") {
-                storeFile = file(path)
-                storePassword = System.getenv("RELEASE_STORE_PASSWORD")
-                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
-                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
-            }
+        // A public, throw-away key (password "android") so that every CI build installs over the previous one.
+        // It proves nothing about who built the APK. Use a private key before distributing this for real.
+        getByName("debug") {
+            storeFile = file("debug.keystore"); storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android"
         }
     }
     buildTypes {
-        release {
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
-            isMinifyEnabled = false
-        }
+        release { signingConfig = signingConfigs.getByName("debug"); isMinifyEnabled = false }
     }
+    packaging { jniLibs { useLegacyPackaging = true } } // compressed libraries: a much smaller download
     sourceSets["main"].assets.srcDir(rootDir.parentFile.resolve("models"))
     sourceSets["androidTest"].assets.srcDir(rootDir.parentFile.resolve("tests/golden"))
     androidResources { noCompress += "onnx" }

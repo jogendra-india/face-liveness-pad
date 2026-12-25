@@ -1,0 +1,10 @@
+{
+ "clip_model": "clip_pad_int8.onnx",
+ "clip_crop": 1.3,
+ "minifas_weight": 0.25,
+ "threshold": 0.0,
+ "min_frames": 3,
+ "window": 8,
+ "hysteresis": 0.5,
+ "min_relative_face_width": 0.2
+}

@@ -6,13 +6,9 @@ on:
       datasets:
         description: "JSON list, or 'all'"
         default: all
-      candidates:
-        description: "Also score the large reference models"
-        type: boolean
-        default: false
   push:
     branches: [main]
-    paths: ["bench/extract.py", "bench/datasets.py", ".github/workflows/benchmark.yml"]
+    paths: ["models/**", "pad/pipeline.py", "bench/extract.py", "bench/datasets.py"]
 permissions:
   contents: write
 concurrency:
@@ -47,9 +43,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -q -r requirements.txt huggingface_hub
-      - if: ${{ inputs.candidates }}
-        run: pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers pillow
-      - run: python -m bench.extract ${{ matrix.dataset }} ${{ matrix.dataset }}.csv.gz ${{ inputs.candidates && '--candidates' || '' }}
+      - run: python -m bench.extract ${{ matrix.dataset }} ${{ matrix.dataset }}.csv.gz
       - uses: actions/upload-artifact@v4
         with: { name: "scores-${{ matrix.dataset }}", path: "*.csv.gz" }
   publish:
@@ -63,7 +57,6 @@ jobs:
       - name: Commit scores to the bench-scores branch
         run: |
           mkdir -p /tmp/s
-          git fetch origin bench-scores && git --work-tree=/tmp/s checkout origin/bench-scores -- . || true
           cp scores/*.csv.gz /tmp/s/
           cd /tmp/s && rm -rf .git && git init -q -b bench-scores
           git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com

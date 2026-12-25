@@ -12,7 +12,7 @@ import numpy as np
 from bench.conditions import STRESS, augment
 from bench.datasets import DATASETS
 from bench.extract import MAX_SIDE, collect, frames
-from pad.pipeline import CarrierDetector, FaceDetector, LivenessModels, chw, largest, square_crop
+from pad.pipeline import FaceDetector, chw, largest, minivision_crop, session, square_crop
 
 CROPS = {"c10": 1.0, "c13": 1.3, "c17": 1.7}
 BACKBONES = {"oai": "vit_base_patch32_clip_224.openai", "laion": "vit_base_patch32_clip_224.laion2b"}
@@ -23,7 +23,7 @@ W = {}
 def init():
     import timm, torch
     cv2.setNumThreads(1); torch.set_num_threads(1)
-    W.update(det=FaceDetector(threads=1), live=LivenessModels(threads=1), car=CarrierDetector(threads=1), nets={}, torch=torch)
+    W.update(det=FaceDetector(threads=1), mini=[(session("minifas_v2.onnx", 1), 2.7), (session("minifas_v1se.onnx", 1), 4.0)], nets={}, torch=torch)
     for k, name in BACKBONES.items():
         net = timm.create_model(name, pretrained=True, num_classes=0).eval()
         c = timm.data.resolve_model_data_config(net)
@@ -36,7 +36,7 @@ def shrink(c, size=224):
 
 def rows(img, face):
     torch = W["torch"]
-    r = {"scores": np.array([*W["live"](img, face).values(), *W["car"](img, face).values()], np.float32)}
+    r = {"scores": np.array([1 - n.run(None, {"input": chw(minivision_crop(img, face, z))})[0][0][1] for n, z in W["mini"]], np.float32)}
     batch = torch.from_numpy(np.concatenate([chw(shrink(square_crop(img, face, z))[:, :, ::-1].copy()) for z in CROPS.values()])) / 255
     for k, (net, mean, std) in W["nets"].items():
         with torch.no_grad():
