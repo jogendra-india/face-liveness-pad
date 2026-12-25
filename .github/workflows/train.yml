@@ -1,14 +1,18 @@
 name: Train and export the head
-# Trains on vendor A embeddings from an "Embeddings for training" run and pushes the ONNX file to the model-candidate branch.
+# Trains on vendor A embeddings from an "Embeddings for training" run and pushes the ONNX file to the branch model-<data>.
 on:
   workflow_dispatch:
     inputs:
       run: { description: "Run ids of the embeddings, space separated", required: true }
       feature: { description: "CLIP layer and crop", default: oai9_c13 }
+      data: { description: "Training sets", type: choice, options: [all, commercial], default: all }
       C: { description: "Regularisation", default: "0.001" }
 permissions:
   contents: write
   actions: read
+defaults:
+  run:
+    shell: bash
 jobs:
   train:
     runs-on: ubuntu-latest
@@ -19,11 +23,12 @@ jobs:
       - run: pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install -q -r requirements.txt timm onnx joblib
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: for r in ${{ inputs.run }}; do gh run download $r -D emb/$r; done
-      - run: python -m bench.export emb ${{ inputs.feature }} ${{ inputs.C }} out
-      - run: python -m bench.threshold emb ${{ inputs.feature }} ${{ inputs.C }} | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: rm -rf emb/51782359911/emb-axon_idselfie   # made before the webcam pictures became a set of their own
+      - run: python -m bench.compare emb | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python -m bench.export emb ${{ inputs.feature }} ${{ inputs.C }} out ${{ inputs.data }}
       - name: Push the candidate
         run: |
-          mkdir /tmp/m && cp out/clip_pad_int8.onnx out/clip_pad.json /tmp/m/ && cd /tmp/m && git init -q -b model-candidate
+          mkdir /tmp/m && cp out/clip_pad_int8.onnx out/clip_pad.json /tmp/m/ && cd /tmp/m && git init -q -b model-${{ inputs.data }}
           git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git add . && git commit -qm "Candidate from ${GITHUB_SHA}, run ${{ inputs.run }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" model-candidate
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" model-${{ inputs.data }}

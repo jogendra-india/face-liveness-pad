@@ -3,7 +3,7 @@
 usage: python -m bench.extract <dataset> <out.csv.gz>
 Videos: 4 bursts of 3 consecutive frames. One burst is what the app needs for its first verdict.
 """
-import hashlib, sys, tarfile, tempfile, time, zlib
+import hashlib, os, sys, tarfile, tempfile, time, zlib
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
@@ -13,7 +13,7 @@ import pandas as pd
 
 from bench.conditions import STRESS
 from bench.datasets import DATASETS, MEDIA, VIDEO
-from pad.pipeline import FaceDetector, SpoofScorer, fuse, largest
+from pad.pipeline import FaceDetector, SpoofScorer, fuse, largest, session
 
 BURSTS, BURST_LEN, MAX_SIDE = 4, 3, 1280
 W = {}
@@ -22,6 +22,8 @@ W = {}
 def init():
     cv2.setNumThreads(1)
     W.update(det=FaceDetector(threads=1), score=SpoofScorer(threads=1))
+    # EXTRA_MODELS="name=file.onnx ..." scores other CLIP heads on exactly the same crops.
+    W["extra"] = {k: session(f, 1) for k, f in (x.split("=") for x in os.environ.get("EXTRA_MODELS", "").split())}
 
 
 def frames(path):
@@ -53,7 +55,8 @@ def work(job):
             if face:
                 p = W["score"].parts(pic, face)
                 assert not p.keys() & r.keys(), "a score would overwrite " + str(p.keys() & r.keys())
-                r.update(rel_w=face.w / img.shape[1], frac=face.w / min(img.shape[:2]), luma=float(pic.mean()), **p, logit=fuse(p))
+                extra = {f"clip_{k}": W["score"].clip_logit(pic, face, m) for k, m in W["extra"].items()}
+                r.update(rel_w=face.w / img.shape[1], frac=face.w / min(img.shape[:2]), luma=float(pic.mean()), **p, **extra, logit=fuse(p))
             rows.append(r)
     if not rows: print("UNREADABLE", digest, flush=True)
     return rows
