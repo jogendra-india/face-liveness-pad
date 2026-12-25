@@ -3,7 +3,7 @@ import json, sys
 from pathlib import Path
 import cv2, numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from pad.pipeline import CarrierDetector, FaceDetector, LivenessModels, largest, signal_features
+from pad.pipeline import FaceDetector, SpoofScorer, fuse, largest
 
 out = Path(__file__).resolve().parent.parent / "tests" / "golden"; out.mkdir(parents=True, exist_ok=True)
 
@@ -26,13 +26,14 @@ def cartoon(w, h, cx, cy, r, phone=False, seed=0):
     img = cv2.GaussianBlur(img, (0, 0), max(1, r / 60))
     return np.clip(img + rng.normal(0, 3, img.shape), 0, 255).astype(np.uint8)
 
-det, live, car = FaceDetector(), LivenessModels(), CarrierDetector()
+det, score = FaceDetector(), SpoofScorer()
 gold = {}
 for name, img in {"centre": cartoon(480, 640, 240, 300, 130), "edge": cartoon(640, 480, 90, 230, 120, seed=1),
                   "phone": cartoon(720, 960, 360, 480, 150, True, 2), "small": cartoon(640, 480, 420, 200, 38, seed=3)}.items():
     cv2.imwrite(str(out / f"{name}.png"), img)
     f = largest(det(img))
     assert f, f"no face found in {name}"
-    gold[name] = {"face": [f.x, f.y, f.w, f.h, f.score], **live(img, f), **car(img, f), **signal_features(img, f)}
+    parts = score.parts(img, f)
+    gold[name] = {"face": [f.x, f.y, f.w, f.h, f.score], **parts, "logit": fuse(parts)}
 (out / "golden.json").write_text(json.dumps(gold, indent=1))
 for k, v in gold.items(): print(k, {a: np.round(b, 3).tolist() for a, b in v.items()})

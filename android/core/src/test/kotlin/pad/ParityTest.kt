@@ -24,8 +24,9 @@ class ParityTest {
     @Test fun kotlinMatchesPython() {
         val gold = JSONObject(File(repo, "tests/golden/golden.json").readText())
         val det = FaceDetector(model("yunet_320.onnx"))
-        val live = LivenessModels(model("minifas_v2.onnx"), model("minifas_v1se.onnx"), model("facenox_v2se.onnx"))
-        val car = CarrierDetector(model("nanodet.onnx"))
+        val cfg = JSONObject(File(repo, "models/config.json").readText())
+        val scorer = SpoofScorer(model("minifas_v2.onnx"), model("minifas_v1se.onnx"), model(cfg.getString("clip_model")),
+            cfg.getDouble("clip_crop").toFloat(), cfg.getDouble("minifas_weight").toFloat())
         var worst = 0f
         for (name in gold.keys()) {
             val g = gold.getJSONObject(name)
@@ -33,12 +34,11 @@ class ParityTest {
             val f = det.detect(img).maxByOrNull { it.area } ?: error("no face in $name")
             val box = g.getJSONArray("face")
             listOf(f.x, f.y, f.w, f.h).forEachIndexed { i, v -> assertEquals("$name box $i", box.getDouble(i).toFloat(), v, 1f) }
-            for ((k, v) in live.score(img, f) + car.score(img, f)) {
+            for ((k, v) in scorer.parts(img, f) + ("logit" to scorer.score(img, f))) {
                 val e = g.getDouble(k).toFloat()
-                println("%-7s %-20s python %.4f kotlin %.4f".format(name, k, e, v))
-                // Carrier scores under 0.05 are reported as 0, so compare them only above that floor.
-                val lo = if (k.startsWith("carrier")) 0.06f else 0f
-                worst = maxOf(worst, kotlin.math.abs(maxOf(e, lo) - maxOf(v, lo)))
+                println("%-7s %-12s python %.4f kotlin %.4f".format(name, k, e, v))
+                // Probabilities within 0.03; logits run over about +-10, so within 0.3.
+                worst = maxOf(worst, kotlin.math.abs(e - v) / if (k == "clip" || k == "logit") 10 else 1)
             }
         }
         println("largest difference: $worst")

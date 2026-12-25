@@ -1,9 +1,6 @@
 name: Embeddings for training
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ["bench/embed.py", "bench/conditions.py", ".github/workflows/embed.yml"]
 jobs:
   embed:
     runs-on: ubuntu-latest
