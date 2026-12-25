@@ -1,7 +1,11 @@
 This product includes third-party models. Licence texts are in models/licenses/.
 
+clip_pad_int8.onnx                  First ten transformer blocks of OpenAI CLIP ViT-B/32 (MIT), int8, plus a linear head trained for
+                                    this project on AxonData samples (CC-BY-4.0 and CC-BY-NC-4.0) and secondlife-ai/anti-spoofing
+                                    (Apache-2.0). Because part of that data is non-commercial, retrain the head on data you
+                                    have the rights to before commercial use (.github/workflows/train.yml).
 minifas_v2.onnx, minifas_v1se.onnx  Converted from minivision-ai/Silent-Face-Anti-Spoofing (Apache-2.0). Softmax added to the graph.
-facenox_v2se.onnx                   facenox/face-antispoof-onnx (Apache-2.0). Its authors trained it on CelebA-Spoof, whose
-                                    terms allow non-commercial research only. Check this before any commercial use.
 yunet_320.onnx                      OpenCV Zoo YuNet (MIT). Input size changed to 320 x 320.
-nanodet.onnx                        OpenCV Zoo NanoDet (Apache-2.0). Initialisers removed from the graph inputs.
+
+No picture or video from any dataset is stored in this repository.
+AxonData: https://huggingface.co/AxonData    secondlife-ai: https://huggingface.co/datasets/secondlife-ai/anti-spoofing

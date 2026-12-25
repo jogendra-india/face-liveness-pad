@@ -90,4 +90,4 @@ def test_conditions_keep_shape():
 
 
 def test_config_is_complete():
-    assert {"clip_model", "clip_crop", "minifas_weight", "threshold", "min_frames", "window", "hysteresis", "min_relative_face_width"} <= set(CONFIG)
+    assert {"clip_model", "clip_crop", "minifas_weight", "threshold", "min_frames", "window", "hysteresis", "min_face_fraction"} <= set(CONFIG)

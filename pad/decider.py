@@ -11,20 +11,20 @@ class Decision:
 
 
 class Decider:
-    def __init__(self, threshold, min_frames=3, window=8, max_gap=0.4, hysteresis=0.5, min_rel_width=0.2):
+    def __init__(self, threshold, min_frames=3, window=8, max_gap=0.4, hysteresis=0.5, min_face_fraction=0.3):
         self.threshold, self.min_frames, self.max_gap = threshold, min_frames, max_gap
-        self.hysteresis, self.min_rel_width = hysteresis, min_rel_width
+        self.hysteresis, self.min_face_fraction = hysteresis, min_face_fraction
         self.logits, self.face, self.time, self.last = deque(maxlen=window), None, 0.0, "NO_FACE"
 
-    def track(self, face, frame_width, now):
-        """Call before scoring. Returns a Decision when the frame needs no score, else None."""
+    def track(self, face, short_side, now):
+        """Call before scoring; short_side is the shorter side of the frame in pixels. Returns a Decision when the frame needs no score, else None."""
         if self.face is not None and (now - self.time > self.max_gap or (face is not None and iou(self.face, face) < 0.3)):
             self.logits.clear()
             self.face, self.last = None, "NO_FACE"
         if face is None:
             return Decision("NO_FACE") if self.face is None else self.current()
         self.face, self.time = face, now
-        if face.w / frame_width < self.min_rel_width:
+        if face.w / short_side < self.min_face_fraction:
             self.logits.clear()
             self.last = "TOO_FAR"
             return Decision("TOO_FAR")

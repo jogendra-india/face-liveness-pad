@@ -20,7 +20,8 @@ class Decider(
     private val maxGapMs: Long = 400,
     /** After a NON-REAL verdict the face has to be this much more convincing before it flips to REAL. */
     private val hysteresis: Float = 0.5f,
-    private val minRelativeWidth: Float = 0.2f,
+    /** Face width as a share of the shorter side of the frame. Smaller faces get "come closer" instead of a verdict. */
+    private val minFaceFraction: Float = 0.3f,
 ) {
     private val logits = ArrayDeque<Float>()
     private var lastFace: Face? = null
@@ -28,12 +29,12 @@ class Decider(
     private var last = Verdict.NO_FACE
 
     /** Must be asked before scoring: a new or moved face starts from zero evidence. */
-    fun track(face: Face?, frameWidth: Int, nowMs: Long): Verdict? {
+    fun track(face: Face?, shortSide: Int, nowMs: Long): Verdict? {
         val previous = lastFace
         if (previous != null && (nowMs - lastMs > maxGapMs || face != null && iou(previous, face) < 0.3f)) reset()
         if (face == null) return if (lastFace == null) Verdict.NO_FACE else null // a brief detector miss keeps the state
         lastFace = face; lastMs = nowMs
-        if (face.w / frameWidth < minRelativeWidth) { logits.clear(); last = Verdict.TOO_FAR; return Verdict.TOO_FAR }
+        if (face.w / shortSide < minFaceFraction) { logits.clear(); last = Verdict.TOO_FAR; return Verdict.TOO_FAR }
         return null
     }
 

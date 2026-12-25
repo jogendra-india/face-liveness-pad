@@ -32,4 +32,5 @@
     <string name="last_result">Last: %1$s</string>
     <string name="few">Under 30 attempts per type is too few to trust these rates.</string>
     <string name="camera_error">The camera could not start: %1$s</string>
+    <string name="low_light">Low light. Turn towards a lamp.</string>
 </resources>

@@ -23,11 +23,11 @@ class Liveness:
 
     def __init__(self, threads=4):
         self.detect, self.score = FaceDetector(threads=threads), SpoofScorer(threads=threads)
-        self.decider = Decider(CONFIG["threshold"], CONFIG["min_frames"], CONFIG["window"], hysteresis=CONFIG["hysteresis"], min_rel_width=CONFIG["min_relative_face_width"])
+        self.decider = Decider(CONFIG["threshold"], CONFIG["min_frames"], CONFIG["window"], hysteresis=CONFIG["hysteresis"], min_face_fraction=CONFIG["min_face_fraction"])
 
     def __call__(self, img, now):
         face = largest(self.detect(img))
-        d = self.decider.track(face, img.shape[1], now)
+        d = self.decider.track(face, min(img.shape[:2]), now)
         if d is None: d = self.decider.add(self.score(img, face))
         return d, face
 

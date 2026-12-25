@@ -53,7 +53,7 @@ def work(job):
             if face:
                 p = W["score"].parts(pic, face)
                 assert not p.keys() & r.keys(), "a score would overwrite " + str(p.keys() & r.keys())
-                r.update(rel_w=face.w / img.shape[1], luma=float(pic.mean()), **p, logit=fuse(p))
+                r.update(rel_w=face.w / img.shape[1], frac=face.w / min(img.shape[:2]), luma=float(pic.mean()), **p, logit=fuse(p))
             rows.append(r)
     if not rows: print("UNREADABLE", digest, flush=True)
     return rows

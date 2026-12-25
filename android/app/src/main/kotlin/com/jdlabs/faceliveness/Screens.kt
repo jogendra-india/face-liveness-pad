@@ -71,6 +71,7 @@ fun LiveScreen(ui: UiState, camera: View?, mirrored: Boolean, error: String?, on
                 FilledTonalButton({ testing = !testing }) { Text(stringResource(if (testing) R.string.close else R.string.field_test)) }
                 FilledTonalButton(onSwitch) { Text(stringResource(R.string.switch_camera)) }
             }
+            if (ui.luma < DARK) Text(stringResource(R.string.low_light), Modifier.align(Alignment.BottomCenter).padding(12.dp).background(Color(0xCC0B1014), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp))
             error?.let { Text(stringResource(R.string.camera_error, it), Modifier.align(Alignment.Center).background(Red).padding(16.dp)) }
         }
         if (testing) FieldTest(ui)
@@ -109,6 +110,8 @@ private fun Metric(label: Int, value: String) = Column(horizontalAlignment = Ali
 }
 
 val SPECIES = listOf(Attempt.LIVE to R.string.s_live, "phone_photo" to R.string.s_phone_photo, "phone_video" to R.string.s_phone_video, "screen" to R.string.s_screen, "print" to R.string.s_print)
+/** Mean brightness (0-255) under which real faces are rejected too often. */
+const val DARK = 50
 private const val ATTEMPT_MS = 4000L
 
 @OptIn(ExperimentalLayoutApi::class)

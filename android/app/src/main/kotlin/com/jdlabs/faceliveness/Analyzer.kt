@@ -13,7 +13,7 @@ import pad.Verdict
 data class UiState(
     val decision: Decision = Decision(Verdict.NO_FACE, 0f, 1f, 0),
     val face: Face? = null, val frameW: Int = 1, val frameH: Int = 1,
-    val latencyMs: Float = 0f, val fps: Float = 0f, val logit: Float = 0f, val luma: Int = 0, val frame: Long = 0,
+    val latencyMs: Float = 0f, val fps: Float = 0f, val logit: Float = 0f, val luma: Int = 255, val frame: Long = 0,
 )
 
 /** Runs on the camera thread: convert, detect, score, decide. */
@@ -37,7 +37,7 @@ class Analyzer(private val engine: Engine, private val state: MutableStateFlow<U
 
     fun process(img: Bgr, nowMs: Long): UiState {
         val face = engine.detect(img)
-        val early = decider.track(face, img.w, nowMs)
+        val early = decider.track(face, minOf(img.w, img.h), nowMs)
         val base = UiState(face = face, frameW = img.w, frameH = img.h, luma = img.luma())
         if (early != null) return base.copy(decision = Decision(early, 0f, 1f, 0))
         if (face == null) return base.copy(decision = decider.current())

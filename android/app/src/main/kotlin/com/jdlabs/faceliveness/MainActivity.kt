@@ -83,5 +83,11 @@ private fun CameraScreen() {
         }
     }
     val ui by state.collectAsState()
+    val dark = ui.luma < DARK
+    LaunchedEffect(dark) { // in a dark room the screen itself lights the face
+        (context as? ComponentActivity)?.window?.let { w ->
+            w.attributes = w.attributes.apply { screenBrightness = if (dark) 1f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+        }
+    }
     LiveScreen(ui, view, mirrored = front, error = error, onSwitch = { front = !front })
 }

@@ -19,7 +19,7 @@ class Engine(private val assets: AssetManager) : AutoCloseable {
     private fun bytes(name: String) = assets.open(name).use { it.readBytes() }
 
     fun decider() = Decider(config.getDouble("threshold").toFloat(), config.getInt("min_frames"), config.getInt("window"),
-        hysteresis = config.getDouble("hysteresis").toFloat(), minRelativeWidth = config.getDouble("min_relative_face_width").toFloat())
+        hysteresis = config.getDouble("hysteresis").toFloat(), minFaceFraction = config.getDouble("min_face_fraction").toFloat())
 
     fun detect(img: Bgr): Face? = faces.detect(img).maxByOrNull { it.area }
     fun logit(img: Bgr, face: Face): Float = scorer.score(img, face)
