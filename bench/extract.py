@@ -42,7 +42,7 @@ def frames(path):
 
 def work(job):
     path, digest, attack, species, ds = job
-    base, rows, rng = dict(dataset=ds, clip=digest, video=bool(VIDEO.search(path)), attack=attack, species=species), [], np.random.default_rng(zlib.crc32(digest.encode()))
+    base, rows, rng = dict(dataset=ds, sha=digest, video=bool(VIDEO.search(path)), attack=attack, species=species), [], np.random.default_rng(zlib.crc32(digest.encode()))
     for n, (i, img) in enumerate(frames(path)):
         s = MAX_SIDE / max(img.shape[:2])
         if s < 1: img = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
@@ -52,6 +52,7 @@ def work(job):
             r = {**base, "frame": i, "burst": n // BURST_LEN, "condition": name, "face": face.score if face else 0.0}
             if face:
                 p = W["score"].parts(pic, face)
+                assert not p.keys() & r.keys(), "a score would overwrite " + str(p.keys() & r.keys())
                 r.update(rel_w=face.w / img.shape[1], luma=float(pic.mean()), **p, logit=fuse(p))
             rows.append(r)
     if not rows: print("UNREADABLE", digest, flush=True)

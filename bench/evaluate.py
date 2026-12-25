@@ -21,18 +21,18 @@ LIMITS = {"apcer": 0.10, "bpcer": 0.15}
 
 def load(folder):
     files = sorted(glob.glob(f"{folder}/*.csv.gz"))
-    d = pd.concat([pd.read_csv(f, dtype={"clip": str}) for f in files], ignore_index=True)
-    first = d.drop_duplicates("clip").set_index("clip")["dataset"]
-    d = d[d["dataset"].values == first.loc[d["clip"]].values].copy()
+    d = pd.concat([pd.read_csv(f, dtype={"sha": str}) for f in files], ignore_index=True)
+    first = d.drop_duplicates("sha").set_index("sha")["dataset"]
+    d = d[d["dataset"].values == first.loc[d["sha"]].values].copy()
     vendor = d["dataset"].map(lambda k: DATASETS[k][2])
-    half = d["clip"].map(lambda c: int(c[:8], 16) % 2 == 0)
+    half = d["sha"].map(lambda c: int(c[:8], 16) % 2 == 0)
     d["split"] = np.where(vendor == "axon", "A", np.where(half, "select", "FINAL"))
     return d
 
 
 def verdicts(d, by):
     """One row per presentation; no face found means no access, i.e. a rejection."""
-    g = d.groupby(["split", "dataset", "clip", "attack", "species", "video"] + by, as_index=False).agg(logit=("logit", "mean"), face=("face", "max"))
+    g = d.groupby(["split", "dataset", "sha", "attack", "species", "video"] + by, as_index=False).agg(logit=("logit", "mean"), face=("face", "max"))
     g["accepted"] = (g["logit"] < CONFIG["threshold"]) & (g["face"] > 0)
     return g
 
