@@ -43,7 +43,8 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -q -r requirements.txt huggingface_hub
-      - run: python -m bench.extract ${{ matrix.dataset }} ${{ matrix.dataset }}.csv.gz
+      - env: { HF_HUB_DISABLE_XET: "1" }
+        run: python -m bench.extract ${{ matrix.dataset }} ${{ matrix.dataset }}.csv.gz
       - uses: actions/upload-artifact@v4
         with: { name: "scores-${{ matrix.dataset }}", path: "*.csv.gz" }
   publish:
