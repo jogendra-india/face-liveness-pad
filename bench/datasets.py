@@ -1,6 +1,7 @@
 """Registry of evaluation data. Nothing here is redistributed: CI downloads it, scores it and deletes it.
 
-role: vendor group used for the cross-vendor protocol. label(path) -> (is_attack, species) or None to skip.
+third field: group used for the cross-vendor protocol. "axon" = training, "unidata" = design half + held-out half,
+"fresh" = sets added on 2026-12-25 for the second model, looked at only once it is final. label(path) -> (is_attack, species) or None to skip.
 """
 import re
 
@@ -25,6 +26,38 @@ def second(p):
 
 def multi(p):
     return (0, "live") if p.startswith("Selfies") else None
+
+
+def ibeta1(p):
+    k = p.split("/")[0][:2]
+    return {"1.": (0, "live"), "2.": (1, "print_cut"), "3.": (1, "print_cut"), "4.": (1, "paper_mask"), "5.": (1, "paper_mask"),
+            "6.": (1, "replay_monitor"), "7.": (1, "replay_phone")}.get(k)
+
+
+def pcweb(p):
+    """RGB half of a PC webcam set; the infrared half is of no use to an RGB model."""
+    k = p.split("/")[2] if "/RGB/" in p else ""
+    return {"01": (1, "print_cut"), "02": (1, "print_cut"), "03": (1, "paper_mask"), "04": (1, "paper_mask")}.get(k[:2])
+
+
+def id_selfies(p):
+    """Current selfies and webcam pictures. Documents are left out, and so are old pictures, which may be photos of photos."""
+    return (0, "live") if re.search(r"/(Webcam_|Phone_)[^/]*$|/selfies/[^/]*$", p) else None
+
+
+def only_selfies(p):
+    return (0, "live") if p.split("/")[-1].lower().startswith("selfie") else None
+
+
+PAD = {"1": (0, "live"), "2.2": (1, "print_cut"), "3.1": (1, "print_cut"), "5.2": (1, "print_cut"), "6.2": (1, "print"), "7.2": (1, "print"),
+       "8.1": (1, "print"), "3.2": (1, "paper_mask"), "4.1": (1, "paper_mask"), "6.1": (1, "paper_mask"), "7.1": (1, "paper_mask"),
+       "8.2": (1, "silicone_mask"), "9.2": (1, "silicone_mask"), "9.1": (1, "replay_monitor"), "12.1": (1, "replay_monitor"),
+       "10.1": (1, "replay_phone"), "11.1": (1, "replay_tablet")}
+
+
+def pad_code(p):
+    """Files are called <attack code with _ for .>__<person>_<video>."""
+    return PAD.get(p.split("/")[-1].split("__")[0].replace("_", "."))
 
 
 def display(p):
@@ -54,6 +87,22 @@ DATASETS = {
     "uq_black": ("UniqueData/black-people-liveness-detection-video-dataset", "cc-by-nc-nd-4.0", "unidata", const(0, "live")),
     "uq_hispanic": ("UniqueData/hispanic-people-liveness-detection-video-dataset", "cc-by-nc-nd-4.0", "unidata", const(0, "live")),
     "uq_caucasian": ("UniqueData/caucasian-people-liveness-detection-dataset", "cc-by-nc-nd-4.0", "unidata", const(0, "live")),
+    "axon_ibeta1": ("AxonData/ibeta-level-1-certification", "cc-by-4.0", "axon", ibeta1),
+    "axon_idselfie": ("AxonData/Selfie_and_Official_ID_Photo_Dataset", "cc-by-4.0", "axon", id_selfies),
+    "axon_portraits": ("AxonData/Black_People_Face_Recognition", "cc-by-4.0", "axon", const(0, "live")),
+    "axon_pcweb": ("AxonData/pc-web-ir-rgb-webcam-dataset-ibeta-level-1", "cc-by-nc-4.0", "axon", pcweb),
+    "axon_replay2": ("AxonData/replay-attack-dataset", "cc-by-nc-4.0", "axon", lambda p: (1, "replay_monitor" if "Replay_PC" in p else "replay_phone")),
+    "fresh_asian": ("UniDataPro/asian-face-presentation-attack-detection", "cc-by-nc-nd-4.0", "fresh", pad_code),
+    "fresh_african": ("UniDataPro/african-face-presentation-attack-detection", "cc-by-nc-nd-4.0", "fresh", pad_code),
+    "fresh_latino": ("UniDataPro/latino-face-presentation-attack-detection", "cc-by-nc-nd-4.0", "fresh", pad_code),
+    "fresh_replay": ("UniqueData/display-spoof-attack", "cc-by-nc-nd-4.0", "fresh", const(1, "replay_mixed")),
+    "fresh_real": ("UniDataPro/face-anti-spoofing", "cc-by-nc-nd-4.0", "fresh", const(0, "live")),
+    "fresh_real2": ("UniqueData/celeba-spoof-dataset", "cc-by-nc-nd-4.0", "fresh", const(0, "live")),
+    "fresh_selfie_id": ("UniDataPro/Selfie-with-ID", "cc-by-nc-nd-4.0", "fresh", only_selfies),
+    "fresh_women": ("UniqueData/female-selfie-image-dataset", "cc-by-nc-nd-4.0", "fresh", const(0, "live")),
+    "fresh_men": ("UniqueData/male-selfie-image-dataset", "cc-by-nc-nd-4.0", "fresh", const(0, "live")),
 }
+# May be used in a product: the head can be trained on these alone.
+COMMERCIAL = {k for k, v in DATASETS.items() if v[1] in ("cc-by-4.0", "apache-2.0")}
 MEDIA = re.compile(r"\.(mp4|mov|3gp|avi|mkv|webm|jpe?g|png)$", re.I)
 VIDEO = re.compile(r"\.(mp4|mov|3gp|avi|mkv|webm)$", re.I)

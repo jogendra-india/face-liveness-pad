@@ -6,11 +6,14 @@ import numpy as np
 from bench.datasets import DATASETS
 from bench.metrics import apcer, auc, eer, threshold_at_bpcer
 
-IN_SCOPE = {"print", "print_cut", "replay_phone", "replay_monitor", "replay_mixed"}
+IN_SCOPE = {"print", "print_cut", "replay_phone", "replay_monitor", "replay_mixed", "replay_tablet"}
 
 
 def load(folder):
-    parts = [dict(np.load(f, allow_pickle=False)) for f in sorted(glob.glob(f"{folder}/*.npz") + glob.glob(f"{folder}/emb-*[a-z]/*.npz"))]
+    parts = [dict(np.load(f, allow_pickle=False)) for f in glob.glob(f"{folder}/**/*.npz", recursive=True)]
+    # A file that is in two sets belongs to the older one, so that a "fresh" set never holds anything seen before.
+    parts.sort(key=lambda p: list(DATASETS).index(str(p["dataset"][0])))
+    for p in parts: p["scores"] = p["scores"][:, [0, 2]] if p["scores"].shape[1] > 2 else p["scores"]  # MiniFASNet V2 and V1SE
     keys = set.intersection(*(set(p) for p in parts))
     d = {k: np.concatenate([p[k] for p in parts]) for k in keys}
     clip, first = d["clip"], {}

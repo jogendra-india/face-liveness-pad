@@ -1,6 +1,8 @@
 name: Embeddings for training
 on:
   workflow_dispatch:
+    inputs:
+      datasets: { description: "JSON list of names from bench/datasets.py", required: true }
 jobs:
   embed:
     runs-on: ubuntu-latest
@@ -9,7 +11,7 @@ jobs:
       fail-fast: false
       max-parallel: 20
       matrix:
-        dataset: [axon_replay_mobile, axon_display, axon_print, axon_cut, axon_live, axon_selfies, secondlife, uni_replay_pc, uni_replay_phone, uq_webcam, uq_ondevice, uq_replay, uq_monitors, uq_real, uq_waist, uq_backcam, uq_selfie, ud_real, uq_asian, uq_black, uq_hispanic, uq_caucasian]
+        dataset: ${{ fromJson(inputs.datasets) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -16,13 +16,14 @@ from bench.datasets import DATASETS
 from bench.metrics import auc, eer, wilson
 from pad.pipeline import CONFIG
 
-IN_SCOPE = ["print", "print_cut", "replay_phone", "replay_monitor", "replay_mixed"]
+IN_SCOPE = ["print", "print_cut", "replay_phone", "replay_monitor", "replay_mixed", "replay_tablet"]
 LIMITS = {"apcer": 0.05, "bpcer": 0.10}
 
 
 def load(folder):
     files = sorted(glob.glob(f"{folder}/*.csv.gz"))
     d = pd.concat([pd.read_csv(f, dtype={"sha": str}) for f in files], ignore_index=True)
+    d = d.iloc[np.argsort(d["dataset"].map(list(DATASETS).index).values, kind="stable")]  # duplicates belong to the older set
     first = d.drop_duplicates("sha").set_index("sha")["dataset"]
     d = d[d["dataset"].values == first.loc[d["sha"]].values].copy()
     vendor = d["dataset"].map(lambda k: DATASETS[k][2])

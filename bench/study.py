@@ -18,7 +18,7 @@ def halves(clip):
 
 
 def mini(d):
-    return d["s"][:, [0, 2 if d["s"].shape[1] > 2 else 1]].mean(1)  # MiniFASNet V2 and V1SE
+    return d["s"].mean(1)  # MiniFASNet V2 and V1SE
 
 
 def fit(X, d, m, C):
