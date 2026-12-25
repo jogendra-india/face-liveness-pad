@@ -41,8 +41,12 @@ def pcweb(p):
 
 
 def id_selfies(p):
-    """Current selfies and webcam pictures. Documents are left out, and so are old pictures, which may be photos of photos."""
-    return (0, "live") if re.search(r"/(Webcam_|Phone_)[^/]*$|/selfies/[^/]*$", p) else None
+    """Current selfies. Documents are left out, and so are old pictures, which may be photos of photos."""
+    return (0, "live") if re.search(r"/Phone_[^/]*$|/selfies/[^/]*$", p) else None
+
+
+def webcam(p):
+    return (0, "live") if re.search(r"/Webcam_[^/]*$", p) else None
 
 
 def only_selfies(p):
@@ -89,6 +93,7 @@ DATASETS = {
     "uq_caucasian": ("UniqueData/caucasian-people-liveness-detection-dataset", "cc-by-nc-nd-4.0", "unidata", const(0, "live")),
     "axon_ibeta1": ("AxonData/ibeta-level-1-certification", "cc-by-4.0", "axon", ibeta1),
     "axon_idselfie": ("AxonData/Selfie_and_Official_ID_Photo_Dataset", "cc-by-4.0", "axon", id_selfies),
+    "axon_webcam": ("AxonData/Selfie_and_Official_ID_Photo_Dataset", "cc-by-4.0", "axon", webcam),
     "axon_portraits": ("AxonData/Black_People_Face_Recognition", "cc-by-4.0", "axon", const(0, "live")),
     "axon_pcweb": ("AxonData/pc-web-ir-rgb-webcam-dataset-ibeta-level-1", "cc-by-nc-4.0", "axon", pcweb),
     "axon_replay2": ("AxonData/replay-attack-dataset", "cc-by-nc-4.0", "axon", lambda p: (1, "replay_monitor" if "Replay_PC" in p else "replay_phone")),

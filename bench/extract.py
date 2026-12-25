@@ -63,7 +63,13 @@ def collect(name, tmp):
     """Download a dataset into tmp; return [(path, content hash, is_attack, species)] without exact duplicates."""
     from huggingface_hub import snapshot_download
     repo, _, _, label = DATASETS[name]
-    root = Path(snapshot_download(repo, repo_type="dataset", local_dir=tmp, max_workers=8, allow_patterns={"axon_selfies": ["Selfies/*"]}.get(name)))
+    for attempt in range(4):  # the CDN sometimes cuts a file short; finished files are not fetched again
+        try:
+            root = Path(snapshot_download(repo, repo_type="dataset", local_dir=tmp, max_workers=8, allow_patterns={"axon_selfies": ["Selfies/*"]}.get(name)))
+            break
+        except (RuntimeError, OSError) as e:
+            if attempt == 3: raise
+            print("download failed, trying again:", str(e)[:200], flush=True); time.sleep(10)
     for arc in list(root.rglob("*.tar*")) + list(root.rglob("*.gz")):
         if arc.exists() and tarfile.is_tarfile(arc):
             with tarfile.open(arc) as tf: tf.extractall(arc.parent / arc.name.split(".")[0], filter="data")
