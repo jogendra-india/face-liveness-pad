@@ -17,7 +17,7 @@ from bench.metrics import auc, eer, wilson
 from pad.pipeline import CONFIG
 
 IN_SCOPE = ["print", "print_cut", "replay_phone", "replay_monitor", "replay_mixed", "replay_tablet"]
-names = {"FRESH": "**FRESH: nine sets used for nothing but this test**", "FINAL": "Unseen vendor, held-out half", "select": "Unseen vendor, design half", "A": "Training vendor (optimistic)"}
+names = {"FRESH": "**FRESH: sets used for nothing but this test**", "FINAL": "Unseen vendor, held-out half", "select": "Unseen vendor, design half", "A": "Training vendor (optimistic)"}
 LIMITS = {"apcer": 0.05, "bpcer": 0.10}
 
 

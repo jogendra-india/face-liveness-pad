@@ -3,12 +3,12 @@
 Tells a **REAL FACE** from a **NON-REAL FACE** (printed photo, photo or video on a phone, laptop, monitor) with an ordinary
 camera. Passive: no blinking or head turning. Everything runs on the device; the Android app has no internet permission.
 
-| Measured on recordings from a vendor the model never saw | |
-|---|---|
-| Photos and screens accepted as real | 1 of 58 (1.7 %, 95 % CI 0–9 %) |
-| Real people rejected | 10 of 140 (7.1 %, 95 % CI 4–13 %) |
+| Recordings the model never saw | Newest test | First test |
+|---|---|---|
+| Photos and screens accepted as real | 5 of 70 (7.1 %, 95 % CI 3–16 %) | 1 of 58 (1.7 %, 95 % CI 0–9 %) |
+| Real people rejected | 7 of 210 (3.3 %, 95 % CI 2–7 %) | 10 of 140 (7.1 %, 95 % CI 4–13 %) |
 
-**Read before use.** It has not yet been tested on physical phones with live people, prints and screens. PC webcams, darkness and
+**Read before use.** Some photos and screens do get through, most often photos cut out along the face. It has not yet been tested on physical phones with live people, prints and screens. PC webcams, darkness and
 harsh sun cause many false rejections. 3D masks are out of scope. Details: [test report](docs/TEST_REPORT.md).
 
 ## Install on Android (8 or later)
@@ -61,4 +61,5 @@ python -m bench.evaluate                            # tables of the test report 
 ## Licence
 
 Code: Apache-2.0. Models: see [NOTICE](NOTICE). Part of the head's training data is **non-commercial** (CC BY-NC), so retrain it
-on data you have the rights to before commercial use. No data set is included here.
+on data you have the rights to before commercial use. A head trained only on openly licensed data is on the branch
+`model-commercial`; it is weaker in the dark and with poor cameras ([comparison](docs/TEST_REPORT.md)). No data set is included here.
