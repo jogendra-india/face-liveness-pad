@@ -125,7 +125,7 @@ simulated on the recordings, not filmed.*
 | Real phone | **not measured** | the app shows it live: Latency and FPS |
 
 The first verdict needs 3 frames, so about 60 ms of computing on the desktop and 330 ms on the emulator.
-Size: APK about 97 MB, of which the CLIP model is 81 MB.
+Size: APK 119 MB, of which the CLIP model is 81 MB.
 
 ## 5. Software tests (every push)
 
