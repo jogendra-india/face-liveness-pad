@@ -1,76 +1,90 @@
-"""Frozen-backbone embeddings for one dataset (runs in CI only). Output: npz with one row per frame.
+"""Frozen CLIP embeddings at several depths (runs in CI only). One row per frame and variant.
 
+variant: "clean", "aug" (training vendor) or a stress condition (test vendor).
 usage: python -m bench.embed <dataset> <out.npz>
 """
-import sys, tempfile, time
-from pathlib import Path
+import sys, tempfile, time, zlib
+from concurrent.futures import ProcessPoolExecutor
 
 import cv2
 import numpy as np
-import onnx
-import onnxruntime as ort
-import torch
 
+from bench.conditions import STRESS, augment
+from bench.datasets import DATASETS
 from bench.extract import MAX_SIDE, collect, frames
-from pad.pipeline import MODELS, FaceDetector, LivenessModels, CarrierDetector, chw, largest, letterbox, minivision_crop, square_crop
+from pad.pipeline import CarrierDetector, FaceDetector, LivenessModels, chw, largest, square_crop
 
-CROPS = {"tight": 1.3, "wide": 2.7}
-BACKBONES = {"dinov2s": "vit_small_patch14_reg4_dinov2.lvd142m", "clipb32": "vit_base_patch32_clip_224.openai",
-             "tinyclip": "hf-hub:timm/vit_medium_patch32_clip_224.tinyclip_laion400m", "mnv4": "mobilenetv4_conv_medium.e500_r256_in1k"}
+CROPS = {"c10": 1.0, "c13": 1.3, "c17": 1.7}
+BACKBONES = {"oai": "vit_base_patch32_clip_224.openai", "laion": "vit_base_patch32_clip_224.laion2b_e16"}
+LAYERS = (5, 7, 9, 11)
+W = {}
 
 
-def penultimate(name):
-    """MiniFASNet with the 128-d vector before the classifier as output."""
-    m = onnx.load(str(MODELS / name))
-    fc = [n for n in m.graph.node if n.op_type in ("Gemm", "MatMul")][-1]
-    del m.graph.output[:]
-    m.graph.output.append(onnx.helper.make_tensor_value_info(fc.input[0], onnx.TensorProto.FLOAT, None))
-    return ort.InferenceSession(m.SerializeToString(), providers=["CPUExecutionProvider"])
+def init():
+    import timm, torch
+    cv2.setNumThreads(1); torch.set_num_threads(1)
+    W.update(det=FaceDetector(threads=1), live=LivenessModels(threads=1), car=CarrierDetector(threads=1), nets={}, torch=torch)
+    for k, name in BACKBONES.items():
+        net = timm.create_model(name, pretrained=True, num_classes=0).eval()
+        c = timm.data.resolve_model_data_config(net)
+        W["nets"][k] = (net, torch.tensor(c["mean"]).view(1, 3, 1, 1), torch.tensor(c["std"]).view(1, 3, 1, 1))
+
+
+def shrink(c, size=224):
+    return cv2.resize(c, (size, size), interpolation=cv2.INTER_AREA if c.shape[0] > size else cv2.INTER_LINEAR)
+
+
+def rows(img, face):
+    torch = W["torch"]
+    r = {"scores": np.array([*W["live"](img, face).values(), *W["car"](img, face).values()], np.float32)}
+    batch = torch.from_numpy(np.concatenate([chw(shrink(square_crop(img, face, z))[:, :, ::-1].copy()) for z in CROPS.values()])) / 255
+    for k, (net, mean, std) in W["nets"].items():
+        with torch.no_grad():
+            feats = net.forward_intermediates((batch - mean) / std, indices=list(LAYERS), return_prefix_tokens=True, norm=False, intermediates_only=True)
+        for layer, (patch, cls) in zip(LAYERS, feats):
+            z = torch.cat([cls[:, 0], patch.mean((2, 3))], 1).numpy()
+            for c, v in zip(CROPS, z): r[f"{k}{layer}_{c}"] = v
+    return {k: v.astype(np.float16) for k, v in r.items()}
+
+
+def work(job):
+    path, digest, attack, species, vendor = job
+    out, rng = [], np.random.default_rng(zlib.crc32(digest.encode()))
+    n = 0
+    for i, img in frames(path):
+        s = MAX_SIDE / max(img.shape[:2])
+        if s < 1: img = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+        f = largest(W["det"](img))
+        if f is None or min(f.w, f.h) < 40: continue
+        out.append(((digest, i, attack, species, f.w / img.shape[1], f.w, "clean"), rows(img, f)))
+        variants = [("aug", augment(img, rng))] if vendor == "axon" else ([(k, g(img, rng)) for k, g in STRESS.items()] if n % 4 == 0 else [])
+        if vendor == "axon": variants.append(("aug", augment(img, rng)))
+        for name, v in variants:
+            g = largest(W["det"](v))  # the detector has to cope with the condition too
+            if g is None: out.append(((digest, i, attack, species, 0.0, 0.0, name + ":noface"), None)); continue
+            out.append(((digest, i, attack, species, g.w / img.shape[1], g.w, name), rows(v, g)))
+        n += 1
+    return out
 
 
 def main():
-    import timm
     ds, out = sys.argv[1:3]
-    torch.set_num_threads(4)
-    det, live, car = FaceDetector(threads=4), LivenessModels(threads=4), CarrierDetector(threads=4)
-    pen = {k: penultimate(f"{k}.onnx") for k in ("minifas_v2", "minifas_v1se", "facenox_v2se")}
-    nets = {}
-    for k, name in BACKBONES.items():
-        try:
-            net = timm.create_model(name, pretrained=True, num_classes=0, **({"img_size": 224} if k == "dinov2s" else {})).eval()
-            c = timm.data.resolve_model_data_config(net)
-            nets[k] = (net, 224 if k == "dinov2s" else c["input_size"][-1], torch.tensor(c["mean"]).view(1, 3, 1, 1), torch.tensor(c["std"]).view(1, 3, 1, 1))
-        except Exception as e:
-            print("BACKBONE FAILED", k, type(e).__name__, str(e)[:200], flush=True)
-    meta, feats, t = [], {}, time.time()
+    t = time.time()
     with tempfile.TemporaryDirectory() as tmp:
-        jobs = collect(ds, tmp)
-        for path, digest, attack, species in jobs:
-            for i, img in frames(path):
-                s = MAX_SIDE / max(img.shape[:2])
-                if s < 1: img = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
-                f = largest(det(img))
-                if f is None or min(f.w, f.h) < 40: continue
-                r = {"scores": np.array([*live(img, f).values(), *car(img, f).values()], np.float32)}
-                a, b = chw(minivision_crop(img, f, 2.7)), chw(minivision_crop(img, f, 4.0))
-                r["e_v2"] = pen["minifas_v2"].run(None, {"input": np.concatenate([a, a[..., ::-1]])})[0].mean(0)
-                r["e_v1se"] = pen["minifas_v1se"].run(None, {"input": np.concatenate([b, b[..., ::-1]])})[0].mean(0)
-                x = chw(cv2.resize(square_crop(img, f, 1.5), (128, 128), interpolation=cv2.INTER_AREA)[:, :, ::-1]) / 255
-                r["e_fx"] = pen["facenox_v2se"].run(None, {"input": np.concatenate([x, x[..., ::-1]])})[0].mean(0)
-                crops = {k: square_crop(img, f, z) for k, z in CROPS.items()} | {"full": letterbox(img, 448)[0]}
-                for k, (net, size, mean, std) in nets.items():
-                    batch = np.concatenate([chw(cv2.resize(c, (size, size), interpolation=cv2.INTER_AREA if c.shape[0] > size else cv2.INTER_LINEAR)[:, :, ::-1].copy()) for c in crops.values()])
-                    with torch.no_grad():
-                        x = (torch.from_numpy(batch) / 255 - mean) / std
-                        y = net.forward_features(x)
-                        z = torch.cat([y[:, 0], y[:, net.num_prefix_tokens:].mean(1)], 1) if y.ndim == 3 else y.mean((2, 3))
-                    for c, v in zip(crops, z.numpy()): r[f"{k}_{c}"] = v
-                meta.append((digest, i, attack, species, f.w / img.shape[1], f.w))
-                for k, v in r.items(): feats.setdefault(k, []).append(np.asarray(v, np.float16).ravel())
-    m = np.array(meta, dtype=object)
-    np.savez_compressed(out, clip=m[:, 0].astype(str), frame=m[:, 1].astype(int), attack=m[:, 2].astype(int), species=m[:, 3].astype(str),
-                        rel_w=m[:, 4].astype(float), face_px=m[:, 5].astype(float), dataset=np.array([ds] * len(m)), **{k: np.stack(v) for k, v in feats.items()})
-    print(ds, len(m), "frames", {k: v[0].shape[0] for k, v in feats.items()}, f"{time.time() - t:.0f}s")
+        jobs = [(*j, DATASETS[ds][2]) for j in collect(ds, tmp)]
+        import timm
+        for name in BACKBONES.values(): timm.create_model(name, pretrained=True)  # fill the cache once
+        with ProcessPoolExecutor(4, initializer=init) as ex: res = [r for rs in ex.map(work, jobs) for r in rs]
+    lost = {}
+    for m, r in res:
+        if r is None: lost[m[-1]] = lost.get(m[-1], 0) + 1
+    res = [(m, r) for m, r in res if r is not None]
+    m = np.array([x[0] for x in res], dtype=object)
+    names = ("clip", "frame", "attack", "species", "rel_w", "face_px", "variant")
+    kinds = (str, int, int, str, float, float, str)
+    np.savez_compressed(out, dataset=np.array([ds] * len(m)), **{n: m[:, i].astype(k) for i, (n, k) in enumerate(zip(names, kinds))},
+                        **{k: np.stack([r[k] for _, r in res]) for k in res[0][1]})
+    print(ds, len(m), "rows, no face after change:", lost, f"{time.time() - t:.0f}s")
 
 
 if __name__ == "__main__":

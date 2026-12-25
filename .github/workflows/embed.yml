@@ -1,0 +1,23 @@
+name: Embeddings for training
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["bench/embed.py", "bench/conditions.py", ".github/workflows/embed.yml"]
+jobs:
+  embed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        dataset: [axon_replay_mobile, axon_display, axon_print, axon_cut, axon_live, axon_selfies, secondlife, uni_replay_pc, uni_replay_phone, uq_webcam, uq_ondevice, uq_replay, uq_monitors, uq_real, uq_waist, uq_backcam, uq_selfie, ud_real, uq_asian, uq_black, uq_hispanic, uq_caucasian]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install -q -r requirements.txt huggingface_hub timm
+      - run: python -m bench.embed ${{ matrix.dataset }} ${{ matrix.dataset }}.npz
+      - uses: actions/upload-artifact@v4
+        with: { name: "emb-${{ matrix.dataset }}", path: "*.npz", retention-days: 7 }

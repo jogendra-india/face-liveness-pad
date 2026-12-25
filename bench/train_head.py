@@ -18,7 +18,7 @@ SCORES = ["minifas_v2", "minifas_v2_replay", "minifas_v1se", "minifas_v1se_repla
 
 
 def load(folder):
-    parts = [dict(np.load(f, allow_pickle=False)) for f in sorted(glob.glob(f"{folder}/**/*.npz", recursive=True))]
+    parts = [dict(np.load(f, allow_pickle=False)) for f in sorted(glob.glob(f"{folder}/*.npz") + glob.glob(f"{folder}/emb-*[a-z]/*.npz"))]
     keys = set.intersection(*(set(p) for p in parts))
     d = {k: np.concatenate([p[k] for p in parts]) for k in keys}
     clip, first = d["clip"], {}
@@ -79,14 +79,17 @@ def main():
         ks = [k for k in deep if k.startswith(b)]
         for k in ks: sets[k] = [k]
         sets[b + "_all"] = ks; sets[b + "_all+scores"] = ks + base; sets[b + "_tw+scores"] = [k for k in ks if "full" not in k] + base
-    for name, names in sets.items():
-        for C in (1e-4, 1e-3, 1e-2, 1e-1):
-            if name.startswith("scores") and C < 1e-3: continue
-            row = {}
-            for tag, tr, te in (("A>B.select", A, B & half), ("B>A", B, A)):  # B>A is measurement only
-                f, _, _ = fit(d, names, tr, C)
-                r = report(d, te, f(te)); row[tag] = r
-            print(json.dumps({"set": name, "C": C, **{k: {x: (round(y, 3) if isinstance(y, float) else y) for x, y in v.items()} for k, v in row.items()}}), flush=True)
+    def one(name, C):
+        row = {"set": name, "C": C}
+        for tag, tr, te in (("A>B.select", A, B & half), ("B>A", B, A)):  # B>A is measurement only
+            f, _, _ = fit(d, sets[name], tr, C)
+            row[tag] = {x: (round(y, 3) if isinstance(y, float) else y) for x, y in report(d, te, f(te)).items()}
+        return row
+
+    from joblib import Parallel, delayed
+    jobs = [(n, C) for n in sets for C in (1e-4, 1e-3, 1e-2, 1e-1)]
+    for row in Parallel(8, "threading")(delayed(one)(*j) for j in jobs):
+        print(json.dumps(row), flush=True)
 
 
 if __name__ == "__main__":
