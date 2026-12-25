@@ -37,3 +37,7 @@ for name, img in {"centre": cartoon(480, 640, 240, 300, 130), "edge": cartoon(64
     gold[name] = {"face": [f.x, f.y, f.w, f.h, f.score], **parts, "logit": fuse(parts)}
 (out / "golden.json").write_text(json.dumps(gold, indent=1))
 for k, v in gold.items(): print(k, {a: np.round(b, 3).tolist() for a, b in v.items()})
+
+# The same numbers into the CLIP model must give the same logit on every CPU (see test_same_input_same_logit).
+x = ((np.arange(3 * 224 * 224) * 31 % 251) / 250).astype(np.float32).reshape(1, 3, 224, 224)
+(out / "fixed_input.json").write_text(json.dumps({"logit": round(float(score.clip.run(None, {"input": x})[0][0]), 4)}))

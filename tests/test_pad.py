@@ -35,7 +35,13 @@ def test_models_still_give_the_golden_scores(models):
     for name, g in json.loads((GOLD / "golden.json").read_text()).items():
         img = cv2.imread(str(GOLD / f"{name}.png")); f = largest(det(img))
         assert np.allclose([f.x, f.y, f.w, f.h], g["face"][:4], atol=1.0), name
-        assert abs(fuse(score.parts(img, f)) - g["logit"]) < 0.15, name
+        assert abs(fuse(score.parts(img, f)) - g["logit"]) < 0.5, name  # rounding by one grey level while resizing moves the logit by up to 0.4
+
+
+def test_same_input_same_logit(models):
+    x = ((np.arange(3 * 224 * 224) * 31 % 251) / 250).astype(np.float32).reshape(1, 3, 224, 224)
+    want = json.loads((GOLD / "fixed_input.json").read_text())["logit"]
+    assert abs(float(models[1].clip.run(None, {"input": x})[0][0]) - want) < 0.02
 
 
 def test_int8_weights_cannot_overflow():

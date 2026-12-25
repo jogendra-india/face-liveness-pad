@@ -44,7 +44,7 @@ class OnDeviceTest {
                 val analyzer = Analyzer(engine, MutableStateFlow(UiState()))
                 val states = (0 until 12).map { analyzer.process(img, it * 40L) }
                 assertTrue("$name was accepted as real", states.none { it.decision.verdict == Verdict.REAL })
-                gold.getJSONObject(name).optDouble("logit").takeIf { !it.isNaN() }?.let { assertEquals(name, it.toFloat(), engine.logit(img, engine.detect(img)!!), 0.15f) }
+                gold.getJSONObject(name).optDouble("logit").takeIf { !it.isNaN() }?.let { assertEquals(name, it.toFloat(), engine.logit(img, engine.detect(img)!!), 0.5f) }
             }
             val img = picture("centre.png"); val face = engine.detect(img)!!
             repeat(5) { engine.logit(img, face) }

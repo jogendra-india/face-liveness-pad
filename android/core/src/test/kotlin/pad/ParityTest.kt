@@ -21,6 +21,14 @@ class ParityTest {
         }
     }
 
+    /** Same numbers in, same logit out, whatever the CPU. 8-bit weights once failed this by 3 on processors without VNNI. */
+    @Test fun sameInputSameLogit() {
+        val cfg = JSONObject(File(repo, "models/config.json").readText())
+        val x = FloatArray(3 * 224 * 224) { (it * 31 % 251) / 250f }
+        val want = JSONObject(File(repo, "tests/golden/fixed_input.json").readText()).getDouble("logit").toFloat()
+        Net(model(cfg.getString("clip_model")), 2).use { org.junit.Assert.assertEquals(want, it.run(x, 224)[0][0], 0.02f) }
+    }
+
     @Test fun kotlinMatchesPython() {
         val gold = JSONObject(File(repo, "tests/golden/golden.json").readText())
         val det = FaceDetector(model("yunet_320.onnx"))
@@ -37,8 +45,8 @@ class ParityTest {
             for ((k, v) in scorer.parts(img, f) + ("logit" to scorer.score(img, f))) {
                 val e = g.getDouble(k).toFloat()
                 println("%-7s %-12s python %.4f kotlin %.4f".format(name, k, e, v))
-                // Probabilities within 0.03; logits run over about +-10, so within 0.3.
-                worst = maxOf(worst, kotlin.math.abs(e - v) / if (k == "clip" || k == "logit") 10 else 1)
+                // Probabilities within 0.03, logits within 0.5: rounding by one grey level while resizing moves the logit by up to 0.4.
+                worst = maxOf(worst, kotlin.math.abs(e - v) * if (k == "clip" || k == "logit") 0.06f else 1f)
             }
         }
         println("largest difference: $worst")
